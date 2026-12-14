@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>StudyNote AI | 汎用 手書き＆AI学習ワークブック</title>
 
-  <!-- PWA Meta Tags (iPad / iPhone / Android ホーム画面追加対応) -->
+  <!-- PWA Meta Tags -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="StudyNote AI">
@@ -65,6 +65,13 @@
     /* すべての絵文字（国旗含む）をモノクロ化 */
     .mono-emoji {
       filter: grayscale(1);
+    }
+
+    /* 長押し対象でのテキスト選択・ブラウザ標準メニュー抑制 */
+    .longpress-target {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
     }
 
     /* 手書きキャンバス上のタッチスクロール・ズームを完全防止 */
@@ -157,8 +164,9 @@
         <button onclick="openAddSubjectModal()" class="text-xs text-notion-sub hover:text-notion-text px-1.5 py-0.5 rounded hover:bg-notion-hover transition-colors" title="新しい科目を追加">＋</button>
       </div>
       <nav id="subject-list" class="space-y-0.5">
-        <!-- JSで動的生成 -->
+        <!-- JSで動的生成（0.5秒長押しで編集・削除） -->
       </nav>
+      <p class="px-2.5 pt-2 text-[10px] text-notion-sub">※ 科目を長押しで編集・削除</p>
       <button onclick="openAddSubjectModal()" class="mt-2 w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-xs font-medium text-notion-sub hover:text-notion-text hover:bg-notion-hover transition-colors">
         <span>＋</span>
         <span>新しい科目を追加</span>
@@ -172,7 +180,7 @@
         <span class="truncate">NotebookLM用ログ出力</span>
       </button>
       <button onclick="openSettingsModal()" class="w-full flex items-center justify-between px-2.5 py-2 rounded-md text-xs font-medium text-notion-sub hover:text-notion-text hover:bg-notion-hover transition-colors">
-        <span class="flex items-center gap-2"><span>⚙️</span><span>設定・ホーム画面追加</span></span>
+        <span class="flex items-center gap-2"><span>⚙️</span><span>設定</span></span>
         <span id="api-key-dot" class="w-2 h-2 rounded-full bg-notion-greenText hidden" title="カスタムAPIキー設定済み"></span>
       </button>
     </div>
@@ -216,37 +224,41 @@
             <div class="flex items-center gap-1.5">
               <button onclick="openGeneratorModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-notion-text hover:bg-black text-white text-xs sm:text-sm font-medium transition-colors shadow-sm">
                 <span>✨</span>
-                <span>進捗から問題を作る</span>
+                <span>問題作成</span>
               </button>
             </div>
           </div>
 
-          <!-- 科目内ビュー切替タブ -->
+          <!-- 科目内ビュー切替タブ（4種） -->
           <div class="flex items-center gap-1 border-b border-notion-border mt-5 overflow-x-auto">
             <button id="view-tab-practice" onclick="switchView('practice')" class="px-3 py-2 text-xs sm:text-sm font-medium border-b-2 border-notion-text text-notion-text whitespace-nowrap transition-colors">
-              ✍️ 演習ワークブック
+              ✍️ 演習
             </button>
             <button id="view-tab-review" onclick="switchView('review')" class="px-3 py-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-notion-sub hover:text-notion-text whitespace-nowrap transition-colors flex items-center gap-1.5">
-              <span>🔁 復習ボックス</span>
+              <span>🔁 復習</span>
               <span id="review-badge" class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-notion-yellowBg text-notion-yellowText">0</span>
             </button>
             <button id="view-tab-history" onclick="switchView('history')" class="px-3 py-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-notion-sub hover:text-notion-text whitespace-nowrap transition-colors">
-              📚 既習ログ・メモ
+              📚 ログ・メモ
+            </button>
+            <button id="view-tab-qa" onclick="switchView('qa')" class="px-3 py-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-notion-sub hover:text-notion-text whitespace-nowrap transition-colors">
+              💬 質問Q．
             </button>
           </div>
         </div>
 
         <!-- ================================================================
-             VIEW 1: 演習ワークブック（セッション選択 + 手書き＆AI採点）
+             VIEW 1: 演習（セッション選択 + 手書き＆AI採点 + 問題内質問）
         ================================================================ -->
         <div id="view-practice">
-          <!-- セッション（問題セット）切替バー -->
-          <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <!-- セッション（問題セット）切替バー（タップで一覧／0.5秒長押しで編集・削除） -->
+          <div id="session-bar-wrap" class="mb-5 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2 flex-1 min-w-0">
-              <label for="session-select" class="text-xs font-medium text-notion-sub shrink-0">問題セット:</label>
-              <select id="session-select" onchange="selectSession(this.value)" class="flex-1 max-w-md px-2.5 py-1.5 rounded-md border border-notion-border bg-white text-xs sm:text-sm text-notion-text focus:outline-none focus:border-notion-text truncate">
-                <!-- JSで動的生成 -->
-              </select>
+              <span class="text-xs font-medium text-notion-sub shrink-0">問題セット:</span>
+              <button id="session-picker-btn" type="button" class="longpress-target flex-1 max-w-md flex items-center justify-between gap-2 px-3 py-1.5 rounded-md border border-notion-border bg-white hover:bg-notion-hover text-xs sm:text-sm text-notion-text transition-colors text-left min-w-0" title="タップで切替／長押しで編集・削除">
+                <span id="session-picker-label" class="truncate font-medium">選択なし</span>
+                <span class="text-notion-sub text-[10px] shrink-0">▾</span>
+              </button>
             </div>
             <span id="session-progress-text" class="text-xs text-notion-sub"></span>
           </div>
@@ -255,10 +267,10 @@
           <div id="no-session-state" class="hidden rounded-xl border border-dashed border-notion-border bg-notion-callout/60 p-8 text-center">
             <div class="text-3xl mb-2">✨</div>
             <h3 class="font-semibold text-base mb-1">まだ問題セットがありません</h3>
-            <p class="text-sm text-notion-sub mb-4">「進捗から問題を作る」を押して、今勉強した範囲を伝えるとAIがぴったりの演習問題を作成します。</p>
+            <p class="text-sm text-notion-sub mb-4">「✨ 問題作成」を押して今勉強した範囲を伝えると、AIがぴったりの演習問題を作成します。</p>
             <button onclick="openGeneratorModal()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-notion-text hover:bg-black text-white text-sm font-medium transition-colors">
               <span>✨</span>
-              <span>最初の問題セットを作る</span>
+              <span>問題作成</span>
             </button>
           </div>
 
@@ -284,19 +296,26 @@
                 </button>
               </div>
 
-              <!-- 問題文＆ヒント -->
+              <!-- 問題文＆「この問題について質問する」トグル -->
               <div class="p-5 sm:p-6">
                 <div id="q-text" class="text-lg sm:text-xl font-bold text-notion-text leading-relaxed whitespace-pre-wrap mb-3">
                   <!-- JSで更新 -->
                 </div>
 
-                <details id="hint-toggle" class="mb-5">
+                <!-- 変更点：ヒント欄を丸ごと「この問題について質問する」欄へ変更 -->
+                <details id="q-ask-toggle" class="mb-5">
                   <summary class="inline-flex items-center gap-1.5 text-xs font-medium text-notion-sub hover:text-notion-text cursor-pointer select-none py-1 px-2 -ml-2 rounded hover:bg-notion-hover transition-colors">
                     <span class="toggle-arrow text-[10px]">▶</span>
-                    <span>ヒントを見る</span>
+                    <span>💬 この問題について質問する</span>
                   </summary>
-                  <div id="q-hint" class="mt-2 px-3.5 py-2.5 rounded-lg bg-notion-callout text-sm text-notion-text border border-notion-border/70">
-                    <!-- JSで更新 -->
+                  <div class="mt-2 p-3.5 rounded-lg bg-notion-callout border border-notion-border/80 space-y-2.5">
+                    <div class="flex gap-2">
+                      <input id="q-ask-input" type="text" onkeydown="if(event.key==='Enter'){event.preventDefault();askAboutCurrentQuestion();}" class="flex-1 px-3 py-1.5 rounded-md border border-notion-border bg-white text-sm focus:outline-none focus:border-notion-text" placeholder="例：なぜこの助詞を使うの？ / 考え方のヒントを教えて">
+                      <button id="btn-q-ask" onclick="askAboutCurrentQuestion()" class="px-3 py-1.5 rounded-md bg-notion-text hover:bg-black text-white text-xs font-medium shrink-0 transition-colors">質問する</button>
+                    </div>
+                    <div id="q-ask-answers" class="space-y-2 hidden">
+                      <!-- JSで回答表示 -->
+                    </div>
                   </div>
                 </details>
 
@@ -395,7 +414,7 @@
         </div>
 
         <!-- ================================================================
-             VIEW 2: 復習ボックス（🔺・❌の自動ピックアップ）
+             VIEW 2: 復習（🔺・❌の自動ピックアップ）
         ================================================================ -->
         <div id="view-review" class="hidden">
           <div id="review-empty" class="hidden rounded-xl border border-notion-border bg-notion-callout/60 p-8 text-center">
@@ -409,22 +428,22 @@
         </div>
 
         <!-- ================================================================
-             VIEW 3: 既習範囲ログ＆苦手メモ
+             VIEW 3: ログ・メモ（既習ログ＆AI自動整理メモ）
         ================================================================ -->
         <div id="view-history" class="hidden space-y-6">
-          <!-- 既習範囲ログ -->
+          <!-- ログ -->
           <div class="rounded-xl border border-notion-border bg-white shadow-sm overflow-hidden">
             <div class="px-4 py-3 border-b border-notion-border bg-notion-callout/50 flex items-center justify-between">
               <div>
-                <h2 class="text-sm font-semibold">📚 これまでの既習範囲ログ</h2>
+                <h2 class="text-sm font-semibold">📚 ログ</h2>
                 <p class="text-[11px] text-notion-sub">AIが次の問題を作るときに、この履歴を自動で参照します。</p>
               </div>
-              <button onclick="addManualHistoryPrompt()" class="px-2.5 py-1 rounded border border-notion-border bg-white hover:bg-notion-hover text-xs font-medium">＋ 手動追加</button>
+              <button onclick="addManualHistoryPrompt()" class="px-2.5 py-1 rounded border border-notion-border bg-white hover:bg-notion-hover text-xs font-medium">＋ 追加</button>
             </div>
 
             <!-- 手動追加インラインフォーム -->
             <div id="manual-history-form" class="hidden px-4 py-3 bg-notion-callout/30 border-b border-notion-border flex gap-2">
-              <input id="manual-history-input" type="text" class="flex-1 px-3 py-1.5 rounded border border-notion-border text-sm focus:outline-none focus:border-notion-text" placeholder="例：第1〜4課の名詞文と助詞を完了">
+              <input id="manual-history-input" type="text" onkeydown="if(event.key==='Enter'){event.preventDefault();saveManualHistory();}" class="flex-1 px-3 py-1.5 rounded border border-notion-border text-sm focus:outline-none focus:border-notion-text" placeholder="例：基礎トレーニング1〜7完了">
               <button onclick="saveManualHistory()" class="px-3 py-1.5 rounded bg-notion-text text-white text-xs font-medium">追加</button>
               <button onclick="document.getElementById('manual-history-form').classList.add('hidden')" class="px-2.5 py-1.5 rounded border border-notion-border bg-white text-xs">閉じる</button>
             </div>
@@ -434,16 +453,50 @@
             </div>
           </div>
 
-          <!-- 苦手・自由メモ -->
+          <!-- メモ（AI自動整理＋手動編集） -->
           <div class="rounded-xl border border-notion-border bg-white shadow-sm overflow-hidden">
-            <div class="px-4 py-3 border-b border-notion-border bg-notion-callout/50 flex items-center justify-between">
+            <div class="px-4 py-3 border-b border-notion-border bg-notion-callout/50 flex items-center justify-between gap-2">
               <div>
-                <h2 class="text-sm font-semibold">📝 苦手ポイント・自由メモ</h2>
-                <p class="text-[11px] text-notion-sub">NotebookLM用ログにも自動で含まれます。</p>
+                <h2 class="text-sm font-semibold flex items-center gap-2">
+                  <span>📝 メモ</span>
+                  <span id="memo-auto-status" class="hidden text-[10px] font-medium px-2 py-0.5 rounded-full bg-notion-blueBg text-notion-blueText">AIがメモを整理中...</span>
+                </h2>
+                <p class="text-[11px] text-notion-sub">つまずきや質問内容をAIが自動で整理してまとめます（手動編集もOK）。</p>
               </div>
-              <span id="memo-char-count" class="text-xs text-notion-sub">0文字</span>
+              <span id="memo-char-count" class="text-xs text-notion-sub shrink-0">0文字</span>
             </div>
-            <textarea id="subject-memo" rows="8" oninput="handleMemoChange()" class="w-full p-4 text-sm leading-relaxed text-notion-text focus:outline-none resize-y" placeholder="つまずいたポイントや覚えたいルールを自由にメモできます..."></textarea>
+            <textarea id="subject-memo" rows="9" oninput="handleMemoChange()" class="w-full p-4 text-sm leading-relaxed text-notion-text focus:outline-none resize-y" placeholder="AIがつまずきや質問の要点を自動でまとめます。自分で書き足すこともできます..."></textarea>
+          </div>
+        </div>
+
+        <!-- ================================================================
+             VIEW 4: 質問Q．（AIチャット質問＆復習・メモ自動連携）
+        ================================================================ -->
+        <div id="view-qa" class="hidden space-y-4">
+          <div class="rounded-xl border border-notion-border bg-white shadow-sm overflow-hidden">
+            <div class="px-4 py-3 border-b border-notion-border bg-notion-callout/50 flex items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-semibold">💬 質問Q．</h2>
+                <p class="text-[11px] text-notion-sub">質問内容は自動で記録され、メモ整理や次回の復習ミックス出題に活かされます。</p>
+              </div>
+              <button id="btn-clear-qa" onclick="clearQAHistory()" class="text-xs text-notion-sub hover:text-notion-redText px-2 py-1 rounded hover:bg-notion-redBg transition-colors hidden">履歴クリア</button>
+            </div>
+
+            <!-- 質問入力欄 -->
+            <div class="p-4 border-b border-notion-border bg-white">
+              <div class="flex flex-col sm:flex-row gap-2">
+                <textarea id="qa-input" rows="2" onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();submitGeneralQuestion();}" class="flex-1 px-3 py-2 rounded-lg border border-notion-border text-sm focus:outline-none focus:border-notion-text resize-none" placeholder="わからない文法・用語・違いなどを自由に質問してください（Enterで送信）"></textarea>
+                <button id="btn-qa-send" onclick="submitGeneralQuestion()" class="sm:self-end inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-notion-text hover:bg-black text-white text-xs sm:text-sm font-medium transition-colors shadow-sm shrink-0">
+                  <span>✨</span>
+                  <span>質問する</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 質問履歴リスト -->
+            <div id="qa-list" class="p-4 space-y-3 bg-notion-callout/20 min-h-[220px]">
+              <!-- JSで動的生成 -->
+            </div>
           </div>
         </div>
 
@@ -452,19 +505,19 @@
   </div>
 
   <!-- =======================================================================
-       MODAL 1: 進捗からAI問題生成
+       MODAL 1: 問題作成（進捗＋質問履歴からAI生成）
   ======================================================================= -->
   <div id="modal-generator" class="fixed inset-0 z-50 bg-black/40 hidden flex items-center justify-center p-4">
     <div class="bg-white rounded-xl border border-notion-border shadow-xl w-full max-w-lg overflow-hidden max-h-[90vh] flex flex-col">
       <div class="px-5 py-3.5 border-b border-notion-border flex items-center justify-between bg-notion-callout/40">
-        <h3 class="font-semibold text-base flex items-center gap-2"><span>✨</span><span>進捗から問題を作る</span></h3>
+        <h3 class="font-semibold text-base flex items-center gap-2"><span>✨</span><span>問題作成</span></h3>
         <button onclick="closeModal('modal-generator')" class="p-1 rounded hover:bg-notion-hover text-notion-sub">✕</button>
       </div>
       <div class="p-5 space-y-4 overflow-y-auto">
         <div>
           <label class="block text-xs font-semibold text-notion-text mb-1.5">今回の進捗・学習した範囲 <span class="text-notion-redText">*</span></label>
-          <input id="gen-progress" type="text" class="w-full px-3 py-2 rounded-lg border border-notion-border text-sm focus:outline-none focus:border-notion-text" placeholder="例：第1〜4課の名詞文・助詞をやった / 二次関数の平方完成">
-          <p class="text-[11px] text-notion-sub mt-1">※ これまでの既習範囲ログもAIに自動で引き継がれます。</p>
+          <input id="gen-progress" type="text" class="w-full px-3 py-2 rounded-lg border border-notion-border text-sm focus:outline-none focus:border-notion-text" placeholder="例：基礎トレーニング1〜7 / 文法トレーニング1〜5">
+          <p class="text-[11px] text-notion-sub mt-1">※ 既習ログ・メモ・最近の質問履歴もAIに自動で引き継がれ、復習もミックスされます。</p>
         </div>
         <div>
           <label class="block text-xs font-semibold text-notion-text mb-1.5">参考メモ・NotebookLMのソースから貼り付け（任意）</label>
@@ -484,7 +537,7 @@
             <select id="gen-style" class="w-full px-3 py-2 rounded-lg border border-notion-border text-sm bg-white focus:outline-none focus:border-notion-text">
               <option value="基礎定着">基礎定着（基本の型）</option>
               <option value="応用・複合">応用・複合（実践力）</option>
-              <option value="既習範囲とのミックス" selected>既習範囲とのミックス</option>
+              <option value="既習範囲・質問内容とのミックス" selected>既習・質問ミックス</option>
             </select>
           </div>
         </div>
@@ -532,7 +585,107 @@
   </div>
 
   <!-- =======================================================================
-       MODAL 3: NotebookLM用ログ出力
+       MODAL 3: 科目ノートの編集・削除（0.5秒長押し）
+  ======================================================================= -->
+  <div id="modal-edit-subject" class="fixed inset-0 z-50 bg-black/40 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl border border-notion-border shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-notion-border flex items-center justify-between bg-notion-callout/40">
+        <h3 class="font-semibold text-base">科目ノートの編集・削除</h3>
+        <button onclick="closeModal('modal-edit-subject')" class="p-1 rounded hover:bg-notion-hover text-notion-sub">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="flex gap-2">
+          <div class="w-20">
+            <label class="block text-xs font-semibold mb-1">絵文字</label>
+            <input id="edit-sub-emoji" type="text" class="w-full px-3 py-2 rounded-lg border border-notion-border text-center text-lg focus:outline-none focus:border-notion-text">
+          </div>
+          <div class="flex-1">
+            <label class="block text-xs font-semibold mb-1">科目名 <span class="text-notion-redText">*</span></label>
+            <input id="edit-sub-title" type="text" class="w-full px-3 py-2 rounded-lg border border-notion-border text-sm focus:outline-none focus:border-notion-text">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">使用教材・目標（AIへの前提情報）</label>
+          <textarea id="edit-sub-desc" rows="3" class="w-full px-3 py-2 rounded-lg border border-notion-border text-sm focus:outline-none focus:border-notion-text resize-none"></textarea>
+        </div>
+
+        <div class="pt-3 border-t border-notion-border">
+          <div id="edit-sub-del-trigger" class="flex items-center justify-between">
+            <span class="text-xs text-notion-sub">この科目ノートを削除</span>
+            <button onclick="document.getElementById('edit-sub-del-confirm').classList.remove('hidden')" class="px-2.5 py-1 rounded text-xs text-notion-redText hover:bg-notion-redBg transition-colors">🗑️ 削除する...</button>
+          </div>
+          <div id="edit-sub-del-confirm" class="hidden mt-2 p-2.5 rounded-lg bg-notion-redBg text-notion-redText text-xs flex items-center justify-between gap-2">
+            <span>本当に削除しますか？</span>
+            <div class="flex gap-1.5">
+              <button onclick="confirmDeleteSubjectById()" class="px-2.5 py-1 rounded bg-notion-redText text-white font-medium">削除</button>
+              <button onclick="document.getElementById('edit-sub-del-confirm').classList.add('hidden')" class="px-2.5 py-1 rounded bg-white text-notion-text border border-notion-border">戻る</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-notion-border bg-notion-callout/40 flex justify-end gap-2">
+        <button onclick="closeModal('modal-edit-subject')" class="px-3.5 py-2 rounded-lg border border-notion-border bg-white hover:bg-notion-hover text-xs sm:text-sm font-medium">キャンセル</button>
+        <button onclick="saveEditedSubject()" class="px-4 py-2 rounded-lg bg-notion-text hover:bg-black text-white text-xs sm:text-sm font-medium">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       MODAL 4: 問題セット一覧（タップで切替／0.5秒長押しで編集・削除）
+  ======================================================================= -->
+  <div id="modal-session-list" class="fixed inset-0 z-50 bg-black/40 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl border border-notion-border shadow-xl w-full max-w-md overflow-hidden max-h-[80vh] flex flex-col">
+      <div class="px-5 py-3.5 border-b border-notion-border flex items-center justify-between bg-notion-callout/40">
+        <div>
+          <h3 class="font-semibold text-base">問題セットを選択</h3>
+          <p class="text-[11px] text-notion-sub">タップで切替 ／ 長押しでタイトル編集・削除</p>
+        </div>
+        <button onclick="closeModal('modal-session-list')" class="p-1 rounded hover:bg-notion-hover text-notion-sub">✕</button>
+      </div>
+      <div id="session-modal-items" class="p-3 space-y-1.5 overflow-y-auto">
+        <!-- JSで動的生成 -->
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       MODAL 5: 問題セットの編集・削除（0.5秒長押し）
+  ======================================================================= -->
+  <div id="modal-edit-session" class="fixed inset-0 z-50 bg-black/40 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl border border-notion-border shadow-xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-notion-border flex items-center justify-between bg-notion-callout/40">
+        <h3 class="font-semibold text-base">問題セットの編集・削除</h3>
+        <button onclick="closeModal('modal-edit-session')" class="p-1 rounded hover:bg-notion-hover text-notion-sub">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold mb-1">問題セット名 <span class="text-notion-redText">*</span></label>
+          <input id="edit-sess-title" type="text" class="w-full px-3 py-2 rounded-lg border border-notion-border text-sm focus:outline-none focus:border-notion-text">
+        </div>
+
+        <div class="pt-3 border-t border-notion-border">
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-notion-sub">この問題セットを削除</span>
+            <button onclick="document.getElementById('edit-sess-del-confirm').classList.remove('hidden')" class="px-2.5 py-1 rounded text-xs text-notion-redText hover:bg-notion-redBg transition-colors">🗑️ 削除する...</button>
+          </div>
+          <div id="edit-sess-del-confirm" class="hidden mt-2 p-2.5 rounded-lg bg-notion-redBg text-notion-redText text-xs flex items-center justify-between gap-2">
+            <span>本当に削除しますか？</span>
+            <div class="flex gap-1.5">
+              <button onclick="confirmDeleteSessionById()" class="px-2.5 py-1 rounded bg-notion-redText text-white font-medium">削除</button>
+              <button onclick="document.getElementById('edit-sess-del-confirm').classList.add('hidden')" class="px-2.5 py-1 rounded bg-white text-notion-text border border-notion-border">戻る</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-notion-border bg-notion-callout/40 flex justify-end gap-2">
+        <button onclick="closeModal('modal-edit-session')" class="px-3.5 py-2 rounded-lg border border-notion-border bg-white hover:bg-notion-hover text-xs sm:text-sm font-medium">キャンセル</button>
+        <button onclick="saveEditedSession()" class="px-4 py-2 rounded-lg bg-notion-text hover:bg-black text-white text-xs sm:text-sm font-medium">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       MODAL 6: NotebookLM用ログ出力
   ======================================================================= -->
   <div id="modal-export" class="fixed inset-0 z-50 bg-black/40 hidden flex items-center justify-center p-4">
     <div class="bg-white rounded-xl border border-notion-border shadow-xl w-full max-w-2xl overflow-hidden max-h-[88vh] flex flex-col">
@@ -560,19 +713,19 @@
   </div>
 
   <!-- =======================================================================
-       MODAL 4: 設定・ホーム画面追加ガイド
+       MODAL 7: 設定
   ======================================================================= -->
   <div id="modal-settings" class="fixed inset-0 z-50 bg-black/40 hidden flex items-center justify-center p-4">
     <div class="bg-white rounded-xl border border-notion-border shadow-xl w-full max-w-lg overflow-hidden max-h-[90vh] flex flex-col">
       <div class="px-5 py-3.5 border-b border-notion-border flex items-center justify-between bg-notion-callout/40">
-        <h3 class="font-semibold text-base flex items-center gap-2"><span>⚙️</span><span>設定・ホーム画面への追加</span></h3>
+        <h3 class="font-semibold text-base flex items-center gap-2"><span>⚙️</span><span>設定</span></h3>
         <button onclick="closeModal('modal-settings')" class="p-1 rounded hover:bg-notion-hover text-notion-sub">✕</button>
       </div>
       <div class="p-5 space-y-5 overflow-y-auto text-sm">
         <!-- APIキー設定 -->
         <div>
           <label class="block text-xs font-semibold text-notion-text mb-1">Gemini APIキー（外部公開・アプリ化時）</label>
-          <p class="text-xs text-notion-sub mb-2">Google AI Studio で取得した無料APIキーを入力して保存すると、AI問題作成・手書き採点が使えます。キーはこの端末内のみに保存されます。</p>
+          <p class="text-xs text-notion-sub mb-2">Google AI Studio で取得した無料APIキーを入力して保存すると、AI問題作成・手書き採点・質問・自動メモ整理が使えます。キーはこの端末内のみに保存されます。</p>
           <div class="flex gap-2">
             <input id="settings-api-key" type="password" class="flex-1 px-3 py-2 rounded-lg border border-notion-border text-sm focus:outline-none focus:border-notion-text" placeholder="AIzaSy...">
             <button onclick="saveApiKey()" class="px-3.5 py-2 rounded-lg bg-notion-text text-white text-xs font-medium hover:bg-black">保存</button>
@@ -641,13 +794,11 @@
       g.lineCap = 'round';
       g.lineJoin = 'round';
 
-      // ペン先と星（約6割サイズ）
       const s = 6.2;
       const ox = 56;
       const oy = 68;
       g.lineWidth = 22;
 
-      // ペン先外枠
       g.beginPath();
       g.moveTo(ox + 30 * s, oy + 12 * s);
       g.lineTo(ox + 46 * s, oy + 34 * s);
@@ -657,20 +808,17 @@
       g.closePath();
       g.stroke();
 
-      // ペン先スリット
       g.beginPath();
       g.moveTo(ox + 30 * s, oy + 12 * s);
       g.lineTo(ox + 30 * s, oy + 30 * s);
       g.stroke();
 
-      // 中央の丸穴
       g.beginPath();
       g.arc(ox + 30 * s, oy + 34.5 * s, 3.6 * s, 0, Math.PI * 2);
       g.fillStyle = '#191919';
       g.fill();
       g.stroke();
 
-      // 下部のベース（角丸四角）
       const bx = ox + 19 * s;
       const by = oy + 50 * s;
       const bw = 22 * s;
@@ -689,7 +837,6 @@
       g.closePath();
       g.stroke();
 
-      // 右上の4点の星（AIモチーフ）
       const sx = ox + 50.5 * s;
       const sy = oy + 15.5 * s;
       const sr = 7.2 * s;
@@ -717,12 +864,11 @@
       appleLink.href = pngDataUrl;
       document.head.appendChild(appleLink);
 
-      const baseUrl = new URL('./', location.href).href;
       const manifest = {
         name: "StudyNote AI - 汎用 手書き＆AI学習ワークブック",
         short_name: "StudyNote AI",
         start_url: location.href.split('#')[0],
-        scope: baseUrl,
+        scope: "./",
         display: "standalone",
         background_color: "#191919",
         theme_color: "#FFFFFF",
@@ -743,6 +889,7 @@
     // =========================================================================
     const STORAGE_KEY = 'studynote_ai_pwa_v1';
     const API_KEY_STORAGE = 'studynote_ai_apikey_v1';
+    const KOREAN_BOOK_DESC = '『ゼロからしっかり学べる！韓国語「文法」トレーニング』（基礎トレーニング7個＋文法トレーニング40個＋単語集）を1週間で基礎＋応用まで理解する集中プラン。ハングルの読み方は習得済み。';
 
     const DEFAULT_DATA = {
       activeSubjectId: 'sub-korean',
@@ -751,21 +898,22 @@
           id: 'sub-korean',
           emoji: '🇰🇷',
           title: '韓国語学習',
-          description: '『ゼロからしっかり学べる！韓国語「文法」トレーニング』（全48課）を1週間で基礎＋応用まで理解する集中プラン。ハングルの読み方は習得済み。',
+          description: KOREAN_BOOK_DESC,
           history: [
             {
               id: 'h-init-1',
               date: new Date().toLocaleDateString('ja-JP'),
-              text: 'ハングルの読み方（1冊目）完了。文法書 Day 1 スタート！'
+              text: 'ハングルの読み方（1冊目）完了。文法トレーニング（基礎7個＋文法40個＋単語集）スタート！'
             }
           ],
           memo: '・パッチムあり＋이에요 / なし＋예요\n・助詞：은/는（〜は）、이/가（〜が）、을/를（〜を）',
+          qaHistory: [],
           sessions: [
             {
               id: 'sess-sample-1',
-              title: 'お試し：Day 1 基本の骨組み（名詞文・助詞）',
+              title: 'お試し：基礎トレーニング（名詞文・助詞）',
               createdAt: new Date().toLocaleDateString('ja-JP'),
-              progressInput: '第1〜4課の名詞文・存在表現・基本の助詞',
+              progressInput: '基礎トレーニングの名詞文・存在表現・基本の助詞',
               questions: [
                 {
                   id: 'q-s1-1',
@@ -775,7 +923,8 @@
                   modelAnswer: '저는 학생이에요.',
                   explanation: '「학생」はパッチムがあるので「이에요」をつけます。「저」はパッチムがないので「는」を選びます。',
                   status: null,
-                  lastFeedback: ''
+                  lastFeedback: '',
+                  qaList: []
                 },
                 {
                   id: 'q-s1-2',
@@ -785,7 +934,8 @@
                   modelAnswer: '시간이 없어요.',
                   explanation: '「시간」はパッチムありなので助詞は「이」。連音化して「シガニ オプソヨ」と発音します。',
                   status: null,
-                  lastFeedback: ''
+                  lastFeedback: '',
+                  qaList: []
                 },
                 {
                   id: 'q-s1-3',
@@ -795,7 +945,8 @@
                   modelAnswer: '이것은 커피가 아니에요.',
                   explanation: '名詞の否定は「〜이/가 아니에요」を使います。「커피」はパッチムなしなので「가」がつきます。',
                   status: null,
-                  lastFeedback: ''
+                  lastFeedback: '',
+                  qaList: []
                 }
               ]
             }
@@ -806,10 +957,12 @@
 
     let appData = null;
     let uiState = {
-      currentView: 'practice',
+      currentView: 'practice', // 'practice' | 'review' | 'history' | 'qa'
       activeSessionId: null,
       currentQuestionIndex: 0,
-      inputMode: 'handwriting'
+      inputMode: 'handwriting', // 'handwriting' | 'text'
+      editingSubjectId: null,
+      editingSessionId: null
     };
 
     const canvasState = {
@@ -819,23 +972,49 @@
       color: '#222222',
       size: 4.2,
       isEraser: false,
-      guideMode: 'grid'
+      guideMode: 'grid' // 'grid' | 'lined' | 'blank'
     };
 
     function loadAppData() {
+      let migrated = false;
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           appData = JSON.parse(raw);
           if (!appData.subjects || appData.subjects.length === 0) {
             appData = structuredClone(DEFAULT_DATA);
+            migrated = true;
           }
         } else {
           appData = structuredClone(DEFAULT_DATA);
+          migrated = true;
         }
       } catch (e) {
         appData = structuredClone(DEFAULT_DATA);
+        migrated = true;
       }
+
+      // 既存データの互換補完 & 韓国語テキスト構成（全48課 → 基礎7個＋文法40個＋単語集）の自動修正
+      appData.subjects.forEach(sub => {
+        if (!Array.isArray(sub.history)) sub.history = [];
+        if (!Array.isArray(sub.sessions)) sub.sessions = [];
+        if (!Array.isArray(sub.qaHistory)) sub.qaHistory = [];
+        if (typeof sub.memo !== 'string') sub.memo = '';
+
+        if (sub.description && sub.description.includes('全48課')) {
+          sub.description = sub.description.replace('全48課', '基礎トレーニング7個＋文法トレーニング40個＋単語集');
+          migrated = true;
+        }
+
+        sub.sessions.forEach(sess => {
+          (sess.questions || []).forEach(q => {
+            if (!Array.isArray(q.qaList)) q.qaList = [];
+          });
+        });
+      });
+
+      if (migrated) saveAppData();
+
       const sub = getActiveSubject();
       uiState.activeSessionId = sub.sessions.length > 0 ? sub.sessions[0].id : null;
     }
@@ -870,6 +1049,58 @@
     }
 
     // =========================================================================
+    // 1.5. 汎用 0.5秒長押しハンドラ（スマホ・タブレット・PC対応）
+    // =========================================================================
+    function attachLongPress(el, { onTap, onLongPress, duration = 500 }) {
+      let timer = null;
+      let longPressed = false;
+      let startX = 0;
+      let startY = 0;
+      let moved = false;
+
+      el.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      el.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        longPressed = false;
+        moved = false;
+        startX = e.clientX;
+        startY = e.clientY;
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          longPressed = true;
+          if (navigator.vibrate) navigator.vibrate(25);
+          if (onLongPress) onLongPress();
+        }, duration);
+      });
+
+      el.addEventListener('pointermove', (e) => {
+        if (!timer) return;
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+          moved = true;
+          clearTimeout(timer);
+          timer = null;
+        }
+      });
+
+      const cancel = () => {
+        clearTimeout(timer);
+        timer = null;
+      };
+
+      el.addEventListener('pointerup', () => {
+        clearTimeout(timer);
+        timer = null;
+        if (!longPressed && !moved && onTap) {
+          onTap();
+        }
+      });
+
+      el.addEventListener('pointercancel', cancel);
+      el.addEventListener('pointerleave', cancel);
+    }
+
+    // =========================================================================
     // 2. UI レンダリング
     // =========================================================================
     function renderAll() {
@@ -880,13 +1111,16 @@
       document.getElementById('view-practice').classList.toggle('hidden', uiState.currentView !== 'practice');
       document.getElementById('view-review').classList.toggle('hidden', uiState.currentView !== 'review');
       document.getElementById('view-history').classList.toggle('hidden', uiState.currentView !== 'history');
+      document.getElementById('view-qa').classList.toggle('hidden', uiState.currentView !== 'qa');
 
       if (uiState.currentView === 'practice') {
         renderPracticeView();
       } else if (uiState.currentView === 'review') {
         renderReviewView();
-      } else {
+      } else if (uiState.currentView === 'history') {
         renderHistoryView();
+      } else {
+        renderQAView();
       }
     }
 
@@ -897,8 +1131,8 @@
         const isActive = sub.id === appData.activeSubjectId;
         const totalQ = sub.sessions.reduce((acc, s) => acc + s.questions.length, 0);
         const btn = document.createElement('button');
-        btn.onclick = () => selectSubject(sub.id);
-        btn.className = `w-full flex items-center justify-between px-2.5 py-2 rounded-md text-sm transition-colors ${
+        btn.type = 'button';
+        btn.className = `longpress-target w-full flex items-center justify-between px-2.5 py-2 rounded-md text-sm transition-colors ${
           isActive
             ? 'bg-notion-active font-medium text-notion-text'
             : 'text-notion-text hover:bg-notion-hover'
@@ -910,6 +1144,11 @@
           </span>
           <span class="text-[11px] text-notion-sub shrink-0 ml-1">${totalQ}問</span>
         `;
+        attachLongPress(btn, {
+          onTap: () => selectSubject(sub.id),
+          onLongPress: () => openEditSubjectModal(sub.id),
+          duration: 500
+        });
         list.appendChild(btn);
       });
     }
@@ -918,13 +1157,14 @@
       const sub = getActiveSubject();
       document.getElementById('subject-emoji').textContent = sub.emoji;
       document.getElementById('subject-title').textContent = sub.title;
-      document.getElementById('subject-desc').textContent = sub.description || '目標や教材メモは「既習ログ・メモ」から管理できます。';
+      document.getElementById('subject-desc').textContent = sub.description || '教材・目標はサイドバーの科目を長押しして編集できます。';
       document.getElementById('topbar-breadcrumb').innerHTML = `
         <span>StudyNote AI</span>
         <span>/</span>
         <span class="text-notion-text font-medium truncate">${escapeHtml(sub.emoji)} ${escapeHtml(sub.title)}</span>
       `;
 
+      // 復習バッジ更新
       const weakCount = getWeakQuestions(sub).length;
       const badge = document.getElementById('review-badge');
       badge.textContent = weakCount;
@@ -932,7 +1172,8 @@
         ? 'px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-notion-yellowBg text-notion-yellowText'
         : 'px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-notion-callout text-notion-sub';
 
-      ['practice', 'review', 'history'].forEach(v => {
+      // タブのアクティブ状態
+      ['practice', 'review', 'history', 'qa'].forEach(v => {
         const el = document.getElementById(`view-tab-${v}`);
         if (v === uiState.currentView) {
           el.className = 'px-3 py-2 text-xs sm:text-sm font-medium border-b-2 border-notion-text text-notion-text whitespace-nowrap transition-colors flex items-center gap-1.5';
@@ -944,29 +1185,23 @@
 
     function renderPracticeView() {
       const sub = getActiveSubject();
-      const select = document.getElementById('session-select');
-      select.innerHTML = '';
 
       if (sub.sessions.length === 0) {
+        document.getElementById('session-bar-wrap').classList.add('hidden');
         document.getElementById('no-session-state').classList.remove('hidden');
         document.getElementById('practice-workspace').classList.add('hidden');
         document.getElementById('session-progress-text').textContent = '';
         return;
       }
 
+      document.getElementById('session-bar-wrap').classList.remove('hidden');
       document.getElementById('no-session-state').classList.add('hidden');
       document.getElementById('practice-workspace').classList.remove('hidden');
 
-      sub.sessions.forEach(sess => {
-        const opt = document.createElement('option');
-        opt.value = sess.id;
-        opt.textContent = `${sess.title} (${sess.createdAt})`;
-        if (sess.id === uiState.activeSessionId) opt.selected = true;
-        select.appendChild(opt);
-      });
-
       const sess = getActiveSession();
       uiState.activeSessionId = sess.id;
+      document.getElementById('session-picker-label').textContent = `${sess.title} (${sess.createdAt})`;
+
       if (uiState.currentQuestionIndex >= sess.questions.length) {
         uiState.currentQuestionIndex = 0;
       }
@@ -974,6 +1209,7 @@
       const correctCnt = sess.questions.filter(q => q.status === 'correct').length;
       document.getElementById('session-progress-text').textContent = `クリア: ${correctCnt} / ${sess.questions.length}問`;
 
+      // ピルリスト
       const pillsEl = document.getElementById('question-pills');
       pillsEl.innerHTML = '';
       sess.questions.forEach((q, idx) => {
@@ -990,12 +1226,14 @@
         pillsEl.appendChild(pill);
       });
 
+      // 問題詳細
       const q = sess.questions[uiState.currentQuestionIndex];
       document.getElementById('q-number').textContent = `Q${uiState.currentQuestionIndex + 1} / ${sess.questions.length}`;
       document.getElementById('q-topic-tag').textContent = q.topicTag || '演習';
       document.getElementById('q-text').textContent = q.question;
-      document.getElementById('q-hint').textContent = q.hint || 'ヒントなし';
-      document.getElementById('hint-toggle').open = false;
+      document.getElementById('q-ask-toggle').open = false;
+      document.getElementById('q-ask-input').value = '';
+      renderQuestionQAList(q);
       updateStatusBadge(q.status);
 
       document.getElementById('btn-prev-q').disabled = uiState.currentQuestionIndex === 0;
@@ -1003,6 +1241,23 @@
 
       resetQuestionInteraction();
       requestAnimationFrame(resizeCanvas);
+    }
+
+    function renderQuestionQAList(q) {
+      const container = document.getElementById('q-ask-answers');
+      const list = q.qaList || [];
+      if (list.length === 0) {
+        container.classList.add('hidden');
+        container.innerHTML = '';
+        return;
+      }
+      container.classList.remove('hidden');
+      container.innerHTML = list.map(item => `
+        <div class="rounded-md bg-white border border-notion-border/80 p-3 text-xs sm:text-sm space-y-1.5">
+          <div class="font-semibold text-notion-text">Q. ${escapeHtml(item.question)}</div>
+          <div class="text-notion-text leading-relaxed whitespace-pre-wrap">${escapeHtml(item.answer)}</div>
+        </div>
+      `).join('');
     }
 
     function updateStatusBadge(status) {
@@ -1072,7 +1327,7 @@
       const sub = getActiveSubject();
       const hList = document.getElementById('history-list');
       if (!sub.history || sub.history.length === 0) {
-        hList.innerHTML = `<div class="p-4 text-xs text-notion-sub">まだ既習ログがありません。</div>`;
+        hList.innerHTML = `<div class="p-4 text-xs text-notion-sub">まだログがありません。</div>`;
       } else {
         hList.innerHTML = sub.history.map((h, i) => `
           <div class="px-4 py-3 flex items-start justify-between gap-3 text-sm">
@@ -1089,8 +1344,42 @@
       document.getElementById('memo-char-count').textContent = `${(sub.memo || '').length}文字`;
     }
 
+    function renderQAView() {
+      const sub = getActiveSubject();
+      const list = sub.qaHistory || [];
+      const container = document.getElementById('qa-list');
+      document.getElementById('btn-clear-qa').classList.toggle('hidden', list.length === 0);
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="py-10 text-center text-sm text-notion-sub space-y-1">
+            <div class="text-2xl mb-1">💬</div>
+            <p class="font-medium text-notion-text">まだ質問履歴がありません</p>
+            <p class="text-xs">わからないことを質問すると、AIが回答して自動でメモ整理＆次回の出題に反映します。</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list.map((item, idx) => `
+        <div class="rounded-lg border border-notion-border bg-white p-4 shadow-sm space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 text-[11px] text-notion-sub mb-1">
+                <span>${escapeHtml(item.date)}</span>
+                ${item.context ? `<span class="px-1.5 py-0.5 rounded bg-notion-callout text-notion-text">${escapeHtml(item.context)}</span>` : ''}
+              </div>
+              <div class="font-semibold text-sm text-notion-text">Q. ${escapeHtml(item.question)}</div>
+            </div>
+            <button onclick="deleteQAItem(${idx})" class="text-xs text-notion-sub hover:text-notion-redText shrink-0" title="削除">🗑</button>
+          </div>
+          <div class="pt-2 border-t border-notion-border/60 text-sm text-notion-text leading-relaxed whitespace-pre-wrap">${escapeHtml(item.answer)}</div>
+        </div>
+      `).join('');
+    }
+
     // =========================================================================
-    // 3. ナビゲーション・科目操作
+    // 3. ナビゲーション・科目・問題セットの編集＆削除
     // =========================================================================
     function toggleSidebar(open) {
       document.getElementById('sidebar').classList.toggle('-translate-x-full', !open);
@@ -1117,6 +1406,133 @@
       uiState.activeSessionId = sessId;
       uiState.currentQuestionIndex = 0;
       renderPracticeView();
+    }
+
+    function openSessionListModal() {
+      const sub = getActiveSubject();
+      const container = document.getElementById('session-modal-items');
+      container.innerHTML = '';
+
+      sub.sessions.forEach(sess => {
+        const isCurrent = sess.id === uiState.activeSessionId;
+        const correctCnt = sess.questions.filter(q => q.status === 'correct').length;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `longpress-target w-full text-left px-3.5 py-2.5 rounded-lg border transition-colors flex items-center justify-between gap-2 ${
+          isCurrent
+            ? 'bg-notion-active border-notion-text/30 font-medium'
+            : 'bg-white border-notion-border hover:bg-notion-hover'
+        }`;
+        btn.innerHTML = `
+          <div class="min-w-0">
+            <div class="text-sm text-notion-text truncate">${escapeHtml(sess.title)}</div>
+            <div class="text-[11px] text-notion-sub">${escapeHtml(sess.createdAt)} ・ ${correctCnt}/${sess.questions.length}問クリア</div>
+          </div>
+          ${isCurrent ? '<span class="text-xs text-notion-text shrink-0">選択中</span>' : ''}
+        `;
+        attachLongPress(btn, {
+          onTap: () => {
+            closeModal('modal-session-list');
+            selectSession(sess.id);
+          },
+          onLongPress: () => {
+            closeModal('modal-session-list');
+            openEditSessionModal(sess.id);
+          },
+          duration: 500
+        });
+        container.appendChild(btn);
+      });
+
+      document.getElementById('modal-session-list').classList.remove('hidden');
+    }
+
+    // 科目編集・削除モーダル（0.5秒長押し）
+    function openEditSubjectModal(subId) {
+      const sub = appData.subjects.find(s => s.id === subId);
+      if (!sub) return;
+      uiState.editingSubjectId = subId;
+      document.getElementById('edit-sub-emoji').value = sub.emoji || '📘';
+      document.getElementById('edit-sub-title').value = sub.title || '';
+      document.getElementById('edit-sub-desc').value = sub.description || '';
+      document.getElementById('edit-sub-del-confirm').classList.add('hidden');
+      document.getElementById('modal-edit-subject').classList.remove('hidden');
+    }
+
+    function saveEditedSubject() {
+      const sub = appData.subjects.find(s => s.id === uiState.editingSubjectId);
+      if (!sub) return;
+      const title = document.getElementById('edit-sub-title').value.trim();
+      if (!title) {
+        showToast('科目名を入力してください');
+        return;
+      }
+      sub.emoji = document.getElementById('edit-sub-emoji').value.trim() || '📘';
+      sub.title = title;
+      sub.description = document.getElementById('edit-sub-desc').value.trim();
+      saveAppData();
+      closeModal('modal-edit-subject');
+      renderAll();
+      showToast('科目ノートを更新しました');
+    }
+
+    function confirmDeleteSubjectById() {
+      if (appData.subjects.length <= 1) {
+        showToast('最後の1科目は削除できません');
+        return;
+      }
+      const targetId = uiState.editingSubjectId;
+      appData.subjects = appData.subjects.filter(s => s.id !== targetId);
+      if (appData.activeSubjectId === targetId) {
+        appData.activeSubjectId = appData.subjects[0].id;
+        uiState.activeSessionId = appData.subjects[0].sessions[0]?.id || null;
+        uiState.currentQuestionIndex = 0;
+      }
+      saveAppData();
+      closeModal('modal-edit-subject');
+      renderAll();
+      showToast('科目ノートを削除しました');
+    }
+
+    // 問題セット編集・削除モーダル（0.5秒長押し）
+    function openEditSessionModal(sessId) {
+      const sub = getActiveSubject();
+      const sess = sub.sessions.find(s => s.id === sessId);
+      if (!sess) return;
+      uiState.editingSessionId = sessId;
+      document.getElementById('edit-sess-title').value = sess.title || '';
+      document.getElementById('edit-sess-del-confirm').classList.add('hidden');
+      document.getElementById('modal-edit-session').classList.remove('hidden');
+    }
+
+    function saveEditedSession() {
+      const sub = getActiveSubject();
+      const sess = sub.sessions.find(s => s.id === uiState.editingSessionId);
+      if (!sess) return;
+      const title = document.getElementById('edit-sess-title').value.trim();
+      if (!title) {
+        showToast('問題セット名を入力してください');
+        return;
+      }
+      sess.title = title;
+      saveAppData();
+      closeModal('modal-edit-session');
+      renderAll();
+      showToast('問題セット名を変更しました');
+    }
+
+    function confirmDeleteSessionById() {
+      const sub = getActiveSubject();
+      const targetId = uiState.editingSessionId;
+      sub.sessions = sub.sessions.filter(s => s.id !== targetId);
+      if (uiState.activeSessionId === targetId) {
+        uiState.activeSessionId = sub.sessions[0]?.id || null;
+        uiState.currentQuestionIndex = 0;
+      }
+      saveAppData();
+      closeModal('modal-edit-session');
+      renderAll();
+      showToast('問題セットを削除しました');
     }
 
     function selectQuestion(idx) {
@@ -1168,7 +1584,7 @@
       redrawCanvas();
     }
 
-    function setQuestionStatus(status) {
+    function setQuestionStatus(status, silent = false) {
       const q = getCurrentQuestion();
       if (!q) return;
       q.status = status;
@@ -1184,9 +1600,12 @@
       }
       const correctCnt = sess.questions.filter(item => item.status === 'correct').length;
       document.getElementById('session-progress-text').textContent = `クリア: ${correctCnt} / ${sess.questions.length}問`;
-      showToast(status === 'correct' ? '⭕ 正解として記録しました！' : '🔁 復習ボックスに追加しました');
+      if (!silent) {
+        showToast(status === 'correct' ? '⭕ 正解として記録しました！' : '🔁 復習ボックスに追加しました');
+      }
     }
 
+    // ログ＆メモ＆質問履歴操作
     function addManualHistoryPrompt() {
       const form = document.getElementById('manual-history-form');
       form.classList.remove('hidden');
@@ -1207,7 +1626,7 @@
       document.getElementById('manual-history-form').classList.add('hidden');
       saveAppData();
       renderHistoryView();
-      showToast('既習ログを追加しました');
+      showToast('ログを追加しました');
     }
 
     function deleteHistoryItem(idx) {
@@ -1225,6 +1644,22 @@
       saveAppData();
     }
 
+    function deleteQAItem(idx) {
+      const sub = getActiveSubject();
+      sub.qaHistory.splice(idx, 1);
+      saveAppData();
+      renderQAView();
+    }
+
+    function clearQAHistory() {
+      const sub = getActiveSubject();
+      sub.qaHistory = [];
+      saveAppData();
+      renderQAView();
+      showToast('質問履歴をクリアしました');
+    }
+
+    // 科目追加・削除
     function openAddSubjectModal() {
       document.getElementById('new-sub-emoji').value = '📘';
       document.getElementById('new-sub-title').value = '';
@@ -1248,6 +1683,7 @@
         description: desc,
         history: [],
         memo: '',
+        qaHistory: [],
         sessions: []
       };
       appData.subjects.push(newSub);
@@ -1275,6 +1711,7 @@
       showToast('科目を削除しました');
     }
 
+    // モーダル共通
     function openGeneratorModal() {
       document.getElementById('gen-progress').value = '';
       document.getElementById('gen-reference').value = '';
@@ -1312,9 +1749,10 @@
       clearTimeout(window._toastTimer);
       window._toastTimer = setTimeout(() => {
         t.classList.add('translate-y-16', 'opacity-0');
-      }, 2400);
+      }, 2500);
     }
 
+    // 音声読み上げ
     function speakAnswer() {
       const q = getCurrentQuestion();
       if (!q || !('speechSynthesis' in window)) return;
@@ -1541,7 +1979,7 @@
     }
 
     // =========================================================================
-    // 5. Gemini API 連携（指数バックオフ付き）
+    // 5. Gemini API 連携（問題作成・採点・質問・AI自動メモ整理）
     // =========================================================================
     function getGeminiEndpoint() {
       const customKey = localStorage.getItem(API_KEY_STORAGE) || "";
@@ -1574,6 +2012,49 @@
       throw new Error('Max retries exceeded');
     }
 
+    // --- AI自動メモ整理（つまずき・質問内容を重複なく自動でまとめる） ---
+    async function autoUpdateSubjectMemo(sub, newLearningNote) {
+      const statusEl = document.getElementById('memo-auto-status');
+      if (statusEl) statusEl.classList.remove('hidden');
+
+      try {
+        const prompt = `あなたは学習者の「📝 メモ」を自動で綺麗にまとめるアシスタントです。
+現在のメモに、新しい学習ポイント（質問内容や間違えた要点）を統合し、見やすい箇条書きメモに更新してください。
+
+【科目】${sub.title}
+【現在のメモ】
+${sub.memo || '（まだありません）'}
+
+【新しく反映する学習ポイント】
+${newLearningNote}
+
+ルール:
+- 既存のメモにある大事な内容は消さずに残すこと。
+- 重複する内容は1つにまとめ、簡潔で復習しやすい箇条書き（「・」始まり）にすること。
+- 前置きや挨拶は一切書かず、更新後のメモ本文のみを出力すること。`;
+
+        const payload = {
+          contents: [{ role: 'user', parts: [{ text: prompt }] }]
+        };
+
+        const result = await fetchGeminiWithRetry(payload);
+        const updatedMemo = result?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (updatedMemo) {
+          sub.memo = updatedMemo;
+          saveAppData();
+          if (uiState.currentView === 'history') {
+            renderHistoryView();
+          }
+          showToast('📝 AIがメモを自動更新しました');
+        }
+      } catch (err) {
+        console.error('Auto memo update failed:', err);
+      } finally {
+        if (statusEl) statusEl.classList.add('hidden');
+      }
+    }
+
+    // --- 進捗＋質問履歴から問題セットを動的生成 ---
     async function runAIGenerate() {
       const progress = document.getElementById('gen-progress').value.trim();
       if (!progress) {
@@ -1593,22 +2074,25 @@
 
       try {
         const pastHistory = (sub.history || []).slice(0, 8).map(h => `- ${h.text}`).join('\n') || 'なし';
-        const weakNotes = sub.memo ? sub.memo.slice(0, 400) : 'なし';
+        const weakNotes = sub.memo ? sub.memo.slice(0, 600) : 'なし';
+        const recentQA = (sub.qaHistory || []).slice(0, 6).map(item => `- 質問: ${item.question}`).join('\n') || 'なし';
 
         const prompt = `あなたは優秀なパーソナル学習コーチです。以下の学習者の状況に合わせて、手書きまたは短文で解答しやすい演習問題を正確に${count}問作成してください。
 
 【科目】${sub.title}
 【教材・目標】${sub.description || '特になし'}
-【これまでの既習ログ】
+【これまでのログ】
 ${pastHistory}
-【苦手メモ】
+【メモ（苦手・要点）】
 ${weakNotes}
+【最近アプリ内で質問した内容】
+${recentQA}
 【今回の進捗・出題範囲】${progress}
 【参考メモ】${refText || 'なし'}
 【出題スタイル】${style}
 
 ルール:
-- 今回の進捗範囲を中心としつつ、スタイルが「既習範囲とのミックス」や「応用・複合」の場合は既習内容も自然に組み込むこと。
+- 今回の進捗範囲を中心としつつ、「最近の質問内容」や「メモ」「既習ログ」にあるポイントも復習として自然にミックスすること。
 - 手書き解答しやすい分量（1〜2文、数式、単語・フレーズなど）にすること。
 - すべて日本語で分かりやすく出題・解説すること（語学科目の場合は対象言語で解答させること）。`;
 
@@ -1621,7 +2105,7 @@ ${weakNotes}
               items: {
                 type: 'OBJECT',
                 properties: {
-                  topicTag: { type: 'STRING', description: '短いトピック名（例：助詞、二次関数）' },
+                  topicTag: { type: 'STRING', description: '短いトピック名（例：助詞、復習ミックス）' },
                   question: { type: 'STRING', description: '問題文' },
                   hint: { type: 'STRING', description: '解答のヒント' },
                   modelAnswer: { type: 'STRING', description: '模範解答' },
@@ -1647,7 +2131,8 @@ ${weakNotes}
             id: `q-${Date.now()}-${idx}`,
             ...item,
             status: null,
-            lastFeedback: ''
+            lastFeedback: '',
+            qaList: []
           }))
         };
 
@@ -1675,6 +2160,7 @@ ${weakNotes}
       }
     }
 
+    // --- AI採点（🔺・❌なら自動でメモも整理） ---
     async function gradeWithAI() {
       const q = getCurrentQuestion();
       if (!q) return;
@@ -1756,9 +2242,156 @@ feedbackは簡潔かつ具体的に（2〜3文）日本語で書いてくださ�
         q.lastFeedback = parsed.feedback;
         renderAIFeedback(parsed, q);
         setQuestionStatus(parsed.status);
+
+        // 惜しい・不正解だった場合は裏側でAIがメモを自動整理
+        if (parsed.status === 'partial' || parsed.status === 'incorrect') {
+          autoUpdateSubjectMemo(
+            sub,
+            `演習でつまずいた問題: ${q.question}\n模範解答: ${q.modelAnswer}\n学習者の解答: ${parsed.recognizedText}\n講評: ${parsed.feedback}`
+          );
+        }
       } catch (err) {
         console.error(err);
         showToast('AI採点に失敗しました。「模範解答・解説を見る」で自己採点もできます。');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+
+    // --- 問題カード内の「この問題について質問する」 ---
+    async function askAboutCurrentQuestion() {
+      const q = getCurrentQuestion();
+      if (!q) return;
+      const input = document.getElementById('q-ask-input');
+      const userQuestion = input.value.trim();
+      if (!userQuestion) {
+        showToast('質問内容を入力してください');
+        return;
+      }
+
+      const sub = getActiveSubject();
+      const btn = document.getElementById('btn-q-ask');
+      const origText = btn.textContent;
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner spinner-white"></span>`;
+
+      try {
+        const prompt = `あなたは「${sub.title}」の分かりやすい家庭教師です。学習者が現在取り組んでいる問題について質問しています。簡潔かつ丁寧に日本語で答えてください。
+
+【教材・目標】${sub.description || '特になし'}
+【取り組んでいる問題】
+${q.question}
+【模範解答】${q.modelAnswer}
+【解説】${q.explanation}
+${q.lastFeedback ? `【直前の採点講評】${q.lastFeedback}` : ''}
+
+【学習者の質問】
+${userQuestion}
+
+ルール:
+- まだ解答前（ヒントを求めている等）の場合は、いきなり答えを全部言わず考え方のコツを教えること。
+- 解説や文法の理由を聞かれた場合は、具体例を交えてスッキリ説明すること。`;
+
+        const payload = {
+          contents: [{ role: 'user', parts: [{ text: prompt }] }]
+        };
+
+        const result = await fetchGeminiWithRetry(payload);
+        const answer = result?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (!answer) throw new Error('Empty answer');
+
+        if (!Array.isArray(q.qaList)) q.qaList = [];
+        q.qaList.unshift({
+          date: new Date().toLocaleDateString('ja-JP'),
+          question: userQuestion,
+          answer
+        });
+
+        // 科目全体の質問履歴にも保存（次回の復習ミックス出題＆質問Q．タブ連携）
+        sub.qaHistory.unshift({
+          id: 'qa-' + Date.now(),
+          date: new Date().toLocaleDateString('ja-JP'),
+          context: `演習: ${q.topicTag || '問題'}`,
+          question: userQuestion,
+          answer
+        });
+
+        input.value = '';
+        saveAppData();
+        renderQuestionQAList(q);
+
+        // AIがメモも自動で整理
+        autoUpdateSubjectMemo(sub, `問題についての質問: ${userQuestion}\n回答の要点: ${answer}`);
+      } catch (err) {
+        console.error(err);
+        showToast('回答の取得に失敗しました。APIキーや通信環境をご確認ください。');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    }
+
+    // --- 「💬 質問Q．」タブからの自由質問 ---
+    async function submitGeneralQuestion() {
+      const input = document.getElementById('qa-input');
+      const userQuestion = input.value.trim();
+      if (!userQuestion) {
+        showToast('質問内容を入力してください');
+        return;
+      }
+
+      const sub = getActiveSubject();
+      const btn = document.getElementById('btn-qa-send');
+      const origHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner spinner-white"></span><span>回答中...</span>`;
+
+      try {
+        const pastHistory = (sub.history || []).slice(0, 6).map(h => `- ${h.text}`).join('\n') || 'なし';
+        const recentQA = (sub.qaHistory || []).slice(0, 4).map(item => `Q: ${item.question}\nA: ${item.answer}`).join('\n---\n') || 'なし';
+
+        const prompt = `あなたは「${sub.title}」の優秀で親しみやすいパーソナルコーチです。学習者の質問に、現在の進捗と教材構成を踏まえて分かりやすく日本語で答えてください。
+
+【教材・目標】${sub.description || '特になし'}
+【これまでのログ】
+${pastHistory}
+【現在のメモ】
+${sub.memo || 'なし'}
+【直近の質問やり取り】
+${recentQA}
+
+【今回の質問】
+${userQuestion}
+
+ルール:
+- 結論を先に分かりやすく伝え、必要に応じて短い例文や見分け方のコツを添えること。`;
+
+        const payload = {
+          contents: [{ role: 'user', parts: [{ text: prompt }] }]
+        };
+
+        const result = await fetchGeminiWithRetry(payload);
+        const answer = result?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (!answer) throw new Error('Empty answer');
+
+        sub.qaHistory.unshift({
+          id: 'qa-' + Date.now(),
+          date: new Date().toLocaleDateString('ja-JP'),
+          context: '',
+          question: userQuestion,
+          answer
+        });
+
+        input.value = '';
+        saveAppData();
+        renderQAView();
+
+        // AIがメモも自動で整理
+        autoUpdateSubjectMemo(sub, `質問: ${userQuestion}\n回答の要点: ${answer}`);
+      } catch (err) {
+        console.error(err);
+        showToast('回答の取得に失敗しました。APIキーや通信環境をご確認ください。');
       } finally {
         btn.disabled = false;
         btn.innerHTML = origHtml;
@@ -1825,12 +2458,20 @@ feedbackは簡潔かつ具体的に（2〜3文）日本語で書いてくださ�
       lines.push(`# ${sub.emoji} ${sub.title} - 学習ログ`);
       lines.push(`出力日: ${new Date().toLocaleString('ja-JP')}`);
       if (sub.description) lines.push(`\n## 教材・目標\n${sub.description}`);
-      lines.push(`\n## これまでの既習範囲ログ`);
+      lines.push(`\n## ログ`);
       if (sub.history.length === 0) lines.push(`- まだ記録はありません`);
       else sub.history.forEach(h => lines.push(`- [${h.date}] ${h.text}`));
 
       if (sub.memo && sub.memo.trim()) {
-        lines.push(`\n## 苦手ポイント・自由メモ\n${sub.memo.trim()}`);
+        lines.push(`\n## メモ\n${sub.memo.trim()}`);
+      }
+
+      if (sub.qaHistory && sub.qaHistory.length > 0) {
+        lines.push(`\n## 質問履歴（質問Q．）`);
+        sub.qaHistory.slice(0, 15).forEach(item => {
+          lines.push(`- **[${item.date}] Q: ${item.question.replace(/\n/g, ' ')}**`);
+          lines.push(`  - A: ${item.answer.replace(/\n/g, ' ')}`);
+        });
       }
 
       const weakQs = getWeakQuestions(sub);
@@ -1907,13 +2548,24 @@ feedbackは簡潔かつ具体的に（2〜3文）日本語で書いてくださ�
 
     window.addEventListener('DOMContentLoaded', () => {
       loadAppData();
+
+      // 問題セット選択バーにタップ（一覧）／0.5秒長押し（編集・削除）を付与
+      const pickerBtn = document.getElementById('session-picker-btn');
+      attachLongPress(pickerBtn, {
+        onTap: () => openSessionListModal(),
+        onLongPress: () => {
+          const sess = getActiveSession();
+          if (sess) openEditSessionModal(sess.id);
+        },
+        duration: 500
+      });
+
       renderAll();
       updateToolButtons();
       requestAnimationFrame(resizeCanvas);
     });
 
     (function initMonochromeEmoji() {
-      // 国旗（地域表示子2文字）＋通常の絵文字・記号すべてにマッチ
       var EMOJI_RE = /(?:[\u{1F1E6}-\u{1F1FF}]{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*|[#*0-9]\uFE0F?\u20E3)/gu;
       var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, OPTION: 1, SELECT: 1, CANVAS: 1 };
 
