@@ -4,9 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="robots" content="noindex, nofollow">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" type="image/png" href="icon-192.png">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <title>StudyNote AI | 汎用 手書き＆AI学習ワークブック</title>
 
   <!-- PWA Meta Tags (iPad / iPhone / Android ホーム画面追加対応) -->
@@ -65,7 +62,7 @@
       overscroll-behavior-y: none;
     }
 
-    /* 絵文字の色素を抜く（国旗は対象外）。JSが絵文字をこのクラスで包む */
+    /* すべての絵文字（国旗含む）をモノクロ化 */
     .mono-emoji {
       filter: grayscale(1);
     }
@@ -139,7 +136,15 @@
     <!-- アプリヘッダー -->
     <div class="px-4 py-3.5 flex items-center justify-between border-b border-notion-border/80">
       <div class="flex items-center gap-2 min-w-0">
-        <div class="w-6 h-6 rounded-md bg-notion-text text-white flex items-center justify-center text-xs font-bold shrink-0">S</div>
+        <div class="w-6 h-6 rounded-md bg-[#191919] text-white flex items-center justify-center shrink-0">
+          <svg class="w-4 h-4" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M30 12 L46 34 C42 40 39 45 38 50 L22 50 C21 45 18 40 14 34 Z"/>
+            <line x1="30" y1="12" x2="30" y2="30"/>
+            <circle cx="30" cy="34" r="3.5"/>
+            <rect x="20" y="50" width="20" height="7" rx="1.5"/>
+            <path d="M51 9 Q51 16 58 16 Q51 16 51 23 Q51 16 44 16 Q51 16 51 9 Z" stroke-width="3.2"/>
+          </svg>
+        </div>
         <span class="font-semibold text-sm truncate tracking-tight">StudyNote AI</span>
       </div>
       <button onclick="toggleSidebar(false)" class="lg:hidden p-1.5 rounded hover:bg-notion-hover text-notion-sub" aria-label="閉じる">✕</button>
@@ -305,7 +310,7 @@
                       ⌨️ テキスト入力
                     </button>
                   </div>
-                  <span class="text-[11px] text-notion-sub hidden sm:inline">Apple Pencil・指・マウス対応</span>
+                  <span class="text-[11px] text-notion-sub hidden sm:inline">スタイラス・指・マウス対応</span>
                 </div>
 
                 <!-- 手書きキャンバスエリア -->
@@ -566,8 +571,8 @@
       <div class="p-5 space-y-5 overflow-y-auto text-sm">
         <!-- APIキー設定 -->
         <div>
-          <label class="block text-xs font-semibold text-notion-text mb-1">Gemini APIキー（任意・外部公開時用）</label>
-          <p class="text-xs text-notion-sub mb-2">このプレビュー画面内では空欄のままでAIが使えます。HTMLを外部サーバーに置いてタブレットのホーム画面から使う場合は、ご自身のAPIキーを入力してください。</p>
+          <label class="block text-xs font-semibold text-notion-text mb-1">Gemini APIキー（外部公開・アプリ化時）</label>
+          <p class="text-xs text-notion-sub mb-2">Google AI Studio で取得した無料APIキーを入力して保存すると、AI問題作成・手書き採点が使えます。キーはこの端末内のみに保存されます。</p>
           <div class="flex gap-2">
             <input id="settings-api-key" type="password" class="flex-1 px-3 py-2 rounded-lg border border-notion-border text-sm focus:outline-none focus:border-notion-text" placeholder="AIzaSy...">
             <button onclick="saveApiKey()" class="px-3.5 py-2 rounded-lg bg-notion-text text-white text-xs font-medium hover:bg-black">保存</button>
@@ -578,8 +583,8 @@
         <div class="rounded-lg border border-notion-border bg-notion-callout/60 p-4 space-y-2">
           <h4 class="text-xs font-semibold text-notion-text">📱 タブレット・スマホのホーム画面にアプリとして追加する方法</h4>
           <ul class="text-xs text-notion-sub space-y-1.5 list-disc pl-4 leading-relaxed">
-            <li><strong>iPad / iPhone (Safari):</strong> 画面右上の共有ボタン（□↑）をタップ →「ホーム画面に追加」を選択。</li>
             <li><strong>Android (Chrome):</strong> 右上のメニュー（︙）をタップ →「アプリをインストール」または「ホーム画面に追加」を選択。</li>
+            <li><strong>iPad / iPhone (Safari):</strong> 画面右上の共有ボタン（□↑）をタップ →「ホーム画面に追加」を選択。</li>
           </ul>
           <p class="text-[11px] text-notion-sub pt-1">※ ブラウザのアドレスバーが消え、フルスクリーンの学習アプリとして快適に手書きできます。</p>
         </div>
@@ -606,6 +611,136 @@
   <div id="toast" class="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-lg bg-notion-text text-white text-xs sm:text-sm shadow-lg transform translate-y-16 opacity-0 transition-all duration-200 pointer-events-none"></div>
 
   <script>
+    // =========================================================================
+    // 0. 旧Service Worker解除 & モノクロ全面ベタ塗りアイコン＋PWA Manifest注入
+    // =========================================================================
+    (function cleanupOldServiceWorkers() {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(regs => {
+          regs.forEach(reg => reg.unregister());
+        }).catch(() => {});
+      }
+      if ('caches' in window) {
+        caches.keys().then(keys => keys.forEach(k => caches.delete(k))).catch(() => {});
+      }
+    })();
+
+    (function injectMonochromeIconAndManifest() {
+      // 512x512 全面ベタ塗り(#191919)＋白のペン先＆星（約6割サイズ）をCanvasでPNG生成
+      const size = 512;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const g = c.getContext('2d');
+
+      // 端が白くならないよう四隅まで全面ベタ塗り
+      g.fillStyle = '#191919';
+      g.fillRect(0, 0, size, size);
+
+      // ペン先と星を描画（64x64基準の座標を拡大配置）
+      g.save();
+      g.strokeStyle = '#FFFFFF';
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+
+      // ペン先（中央やや左下寄りにバランス配置）
+      const s = 6.2;
+      const ox = 56;
+      const oy = 68;
+      g.lineWidth = 22;
+
+      // ペン先外枠
+      g.beginPath();
+      g.moveTo(ox + 30 * s, oy + 12 * s);
+      g.lineTo(ox + 46 * s, oy + 34 * s);
+      g.quadraticCurveTo(ox + 41 * s, oy + 42 * s, ox + 39 * s, oy + 50 * s);
+      g.lineTo(ox + 21 * s, oy + 50 * s);
+      g.quadraticCurveTo(ox + 19 * s, oy + 42 * s, ox + 14 * s, oy + 34 * s);
+      g.closePath();
+      g.stroke();
+
+      // ペン先スリット
+      g.beginPath();
+      g.moveTo(ox + 30 * s, oy + 12 * s);
+      g.lineTo(ox + 30 * s, oy + 30 * s);
+      g.stroke();
+
+      // ハート穴
+      g.beginPath();
+      g.arc(ox + 30 * s, oy + 34.5 * s, 3.6 * s, 0, Math.PI * 2);
+      g.fillStyle = '#191919';
+      g.fill();
+      g.stroke();
+
+      // 下部のベース（角丸四角）
+      const bx = ox + 19 * s;
+      const by = oy + 50 * s;
+      const bw = 22 * s;
+      const bh = 7.5 * s;
+      const br = 8;
+      g.beginPath();
+      g.moveTo(bx + br, by);
+      g.lineTo(bx + bw - br, by);
+      g.quadraticCurveTo(bx + bw, by, bx + bw, by + br);
+      g.lineTo(bx + bw, by + bh - br);
+      g.quadraticCurveTo(bx + bw, by + bh, bx + bw - br, by + bh);
+      g.lineTo(bx + br, by + bh);
+      g.quadraticCurveTo(bx, by + bh, bx, by + bh - br);
+      g.lineTo(bx, by + br);
+      g.quadraticCurveTo(bx, by, bx + br, by);
+      g.closePath();
+      g.stroke();
+
+      // 右上の4点の星（AIモチーフ）
+      const sx = ox + 50.5 * s;
+      const sy = oy + 15.5 * s;
+      const sr = 7.2 * s;
+      g.lineWidth = 18;
+      g.beginPath();
+      g.moveTo(sx, sy - sr);
+      g.quadraticCurveTo(sx, sy, sx + sr, sy);
+      g.quadraticCurveTo(sx, sy, sx, sy + sr);
+      g.quadraticCurveTo(sx, sy, sx - sr, sy);
+      g.quadraticCurveTo(sx, sy, sx, sy - sr);
+      g.closePath();
+      g.stroke();
+      g.restore();
+
+      const pngDataUrl = c.toDataURL('image/png');
+
+      // favicon & apple-touch-icon 注入
+      const iconLink = document.createElement('link');
+      iconLink.rel = 'icon';
+      iconLink.type = 'image/png';
+      iconLink.href = pngDataUrl;
+      document.head.appendChild(iconLink);
+
+      const appleLink = document.createElement('link');
+      appleLink.rel = 'apple-touch-icon';
+      appleLink.href = pngDataUrl;
+      document.head.appendChild(appleLink);
+
+      // Web App Manifest 注入（Androidのmaskable対応で白いフチが出ない）
+      const manifest = {
+        name: "StudyNote AI - 汎用 手書き＆AI学習ワークブック",
+        short_name: "StudyNote AI",
+        start_url: location.href.split('#')[0],
+        scope: "./",
+        display: "standalone",
+        background_color: "#191919",
+        theme_color: "#FFFFFF",
+        icons: [
+          { src: pngDataUrl, sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: pngDataUrl, sizes: "512x512", type: "image/png", purpose: "maskable" }
+        ]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+      const manifestLink = document.createElement('link');
+      manifestLink.rel = 'manifest';
+      manifestLink.href = URL.createObjectURL(blob);
+      document.head.appendChild(manifestLink);
+    })();
+
     // =========================================================================
     // 1. データ構造 & LocalStorage 永続化
     // =========================================================================
@@ -1778,7 +1913,7 @@ feedbackは簡潔かつ具体的に（2〜3文）日本語で書いてくださ�
     }
 
     // =========================================================================
-    // 7. 初期化
+    // 7. 初期化 & 全絵文字（国旗含む）モノクロ化
     // =========================================================================
     window.addEventListener('resize', () => {
       if (uiState.currentView === 'practice' && uiState.inputMode === 'handwriting') {
@@ -1792,22 +1927,10 @@ feedbackは簡潔かつ具体的に（2〜3文）日本語で書いてくださ�
       updateToolButtons();
       requestAnimationFrame(resizeCanvas);
     });
-  </script>
 
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function () {
-        navigator.serviceWorker.register('service-worker.js').catch(function () {});
-      });
-    }
-  </script>
-
-  <script>
-    // 絵文字の色素を抜く（グレースケール表示）。
-    // テキスト中の絵文字を <span class="mono-emoji"> で包み、CSSの filter で色を抜く。
-    // 国旗（地域表示子 U+1F1E6〜U+1F1FF の組み合わせ）は包まないのでカラーのまま。
-    (function () {
-      var EMOJI_RE = /(?:\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*|[#*0-9]\uFE0F?\u20E3)/gu;
+    (function initMonochromeEmoji() {
+      // 国旗（地域表示子2文字）＋通常の絵文字・記号すべてにマッチ
+      var EMOJI_RE = /(?:[\u{1F1E6}-\u{1F1FF}]{2}|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*|[#*0-9]\uFE0F?\u20E3)/gu;
       var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, OPTION: 1, SELECT: 1, CANVAS: 1 };
 
       function isSkipped(node) {
