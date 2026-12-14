@@ -16,6 +16,10 @@
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
 
+  <!-- Firebase SDK (App & Firestore compat) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
   <!-- Google Fonts: Inter, Noto Sans JP, Noto Sans KR -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -181,7 +185,10 @@
       </button>
       <button onclick="openSettingsModal()" class="w-full flex items-center justify-between px-2.5 py-2 rounded-md text-xs font-medium text-notion-sub hover:text-notion-text hover:bg-notion-hover transition-colors">
         <span class="flex items-center gap-2"><span>⚙️</span><span>設定</span></span>
-        <span id="api-key-dot" class="w-2 h-2 rounded-full bg-notion-greenText hidden" title="カスタムAPIキー設定済み"></span>
+        <span class="flex items-center gap-1">
+          <span id="sync-dot" class="w-2 h-2 rounded-full bg-notion-blueText hidden" title="クラウド同期有効"></span>
+          <span id="api-key-dot" class="w-2 h-2 rounded-full bg-notion-greenText hidden" title="APIキー設定済み"></span>
+        </span>
       </button>
     </div>
   </aside>
@@ -199,6 +206,7 @@
         </div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
+        <span id="sync-status-badge" onclick="openSettingsModal()" class="hidden cursor-pointer px-2 py-0.5 rounded text-[11px] font-medium bg-notion-callout text-notion-sub hover:bg-notion-hover transition-colors" title="クラウド同期設定">☁️ 同期済み</span>
         <span id="save-indicator" class="text-xs text-notion-sub opacity-0 transition-opacity duration-300 hidden sm:inline">保存済み</span>
         <button onclick="openExportModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-notion-border bg-white hover:bg-notion-hover text-xs font-medium text-notion-text transition-colors">
           <span>📤</span>
@@ -302,7 +310,7 @@
                   <!-- JSで更新 -->
                 </div>
 
-                <!-- 変更点：ヒント欄を丸ごと「この問題について質問する」欄へ変更 -->
+                <!-- ヒント欄を丸ごと「この問題について質問する」欄へ変更 -->
                 <details id="q-ask-toggle" class="mb-5">
                   <summary class="inline-flex items-center gap-1.5 text-xs font-medium text-notion-sub hover:text-notion-text cursor-pointer select-none py-1 px-2 -ml-2 rounded hover:bg-notion-hover transition-colors">
                     <span class="toggle-arrow text-[10px]">▶</span>
@@ -610,7 +618,7 @@
         </div>
 
         <div class="pt-3 border-t border-notion-border">
-          <div id="edit-sub-del-trigger" class="flex items-center justify-between">
+          <div class="flex items-center justify-between">
             <span class="text-xs text-notion-sub">この科目ノートを削除</span>
             <button onclick="document.getElementById('edit-sub-del-confirm').classList.remove('hidden')" class="px-2.5 py-1 rounded text-xs text-notion-redText hover:bg-notion-redBg transition-colors">🗑️ 削除する...</button>
           </div>
@@ -713,7 +721,7 @@
   </div>
 
   <!-- =======================================================================
-       MODAL 7: 設定
+       MODAL 7: 設定（クラウド同期・APIキー・モデル選択・ホーム画面追加）
   ======================================================================= -->
   <div id="modal-settings" class="fixed inset-0 z-50 bg-black/40 hidden flex items-center justify-center p-4">
     <div class="bg-white rounded-xl border border-notion-border shadow-xl w-full max-w-lg overflow-hidden max-h-[90vh] flex flex-col">
@@ -722,14 +730,52 @@
         <button onclick="closeModal('modal-settings')" class="p-1 rounded hover:bg-notion-hover text-notion-sub">✕</button>
       </div>
       <div class="p-5 space-y-5 overflow-y-auto text-sm">
+
+        <!-- クラウド自動同期（Firebase） -->
+        <div class="rounded-lg border border-notion-border bg-notion-callout/50 p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-xs font-semibold text-notion-text flex items-center gap-1.5"><span>☁️</span><span>端末間クラウド同期（Firebase）</span></h4>
+            <span id="settings-sync-state" class="text-[11px] font-medium text-notion-sub">未接続</span>
+          </div>
+          <p class="text-xs text-notion-sub leading-relaxed">タブレットやスマホで同じ<strong>「同期ID（合言葉）」</strong>を入力して接続すると、学習ログ・問題セット・メモ・質問履歴がリアルタイムで自動同期されます。</p>
+          <div class="flex gap-2">
+            <input id="settings-sync-id" type="text" class="flex-1 px-3 py-2 rounded-lg border border-notion-border bg-white text-sm focus:outline-none focus:border-notion-text" placeholder="例：foa-study-2026">
+            <button onclick="connectCloudSync()" class="px-3.5 py-2 rounded-lg bg-notion-text text-white text-xs font-medium hover:bg-black shrink-0">接続</button>
+            <button id="btn-disconnect-sync" onclick="disconnectCloudSync()" class="hidden px-2.5 py-2 rounded-lg border border-notion-border bg-white text-xs font-medium text-notion-sub hover:text-notion-redText shrink-0">解除</button>
+          </div>
+          <div id="sync-manual-actions" class="hidden pt-1 flex flex-wrap gap-2">
+            <button onclick="forcePushToCloud()" class="px-2.5 py-1 rounded border border-notion-border bg-white hover:bg-notion-hover text-[11px] font-medium text-notion-text">⬆️ この端末から送信</button>
+            <button onclick="forcePullFromCloud()" class="px-2.5 py-1 rounded border border-notion-border bg-white hover:bg-notion-hover text-[11px] font-medium text-notion-text">⬇️ クラウドから取得</button>
+          </div>
+        </div>
+
         <!-- APIキー設定 -->
         <div>
-          <label class="block text-xs font-semibold text-notion-text mb-1">Gemini APIキー（外部公開・アプリ化時）</label>
-          <p class="text-xs text-notion-sub mb-2">Google AI Studio で取得した無料APIキーを入力して保存すると、AI問題作成・手書き採点・質問・自動メモ整理が使えます。キーはこの端末内のみに保存されます。</p>
+          <label class="block text-xs font-semibold text-notion-text mb-1">Gemini APIキー</label>
+          <p class="text-xs text-notion-sub mb-2">Google AI Studio で取得したAPIキーを保存してください。キーはこの端末内のみに保存されます。</p>
           <div class="flex gap-2">
             <input id="settings-api-key" type="password" class="flex-1 px-3 py-2 rounded-lg border border-notion-border text-sm focus:outline-none focus:border-notion-text" placeholder="AIzaSy...">
             <button onclick="saveApiKey()" class="px-3.5 py-2 rounded-lg bg-notion-text text-white text-xs font-medium hover:bg-black">保存</button>
           </div>
+        </div>
+
+        <!-- AIモデル選択（Flash系除外・自動取得＆手入力対応） -->
+        <div class="rounded-lg border border-notion-border bg-notion-callout/50 p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h4 class="text-xs font-semibold text-notion-text flex items-center gap-1.5"><span>🧠</span><span>使用AIモデル（Flash系除外）</span></h4>
+            <button id="btn-fetch-models" onclick="fetchAvailableModels()" class="px-2.5 py-1 rounded border border-notion-border bg-white hover:bg-notion-hover text-[11px] font-medium text-notion-text transition-colors">🔄 モデル一覧を取得</button>
+          </div>
+          <p class="text-[11px] text-notion-sub leading-relaxed">APIキーで利用可能な上位・最新世代モデル（Flash系を除外）を取得して選べます。新しいモデルIDを直接入力して保存することも可能です。</p>
+          <div>
+            <select id="settings-model-select" onchange="onModelSelectChange()" class="w-full px-3 py-2 rounded-lg border border-notion-border bg-white text-xs sm:text-sm focus:outline-none focus:border-notion-text">
+              <!-- JSで動的生成 -->
+            </select>
+          </div>
+          <div class="flex gap-2">
+            <input id="settings-model-input" type="text" class="flex-1 px-3 py-1.5 rounded-lg border border-notion-border bg-white text-xs sm:text-sm font-mono focus:outline-none focus:border-notion-text" placeholder="モデルIDを直接指定（例：gemini-2.5-pro）">
+            <button onclick="saveModelSelection()" class="px-3.5 py-1.5 rounded-lg bg-notion-text text-white text-xs font-medium hover:bg-black shrink-0">適用</button>
+          </div>
+          <div id="settings-current-model-label" class="text-[11px] text-notion-sub">現在のモデル: -</div>
         </div>
 
         <!-- ホーム画面追加ガイド -->
@@ -785,7 +831,6 @@
       c.height = size;
       const g = c.getContext('2d');
 
-      // 端が白くならないよう四隅まで全面ベタ塗り
       g.fillStyle = '#191919';
       g.fillRect(0, 0, size, size);
 
@@ -885,14 +930,58 @@
     })();
 
     // =========================================================================
-    // 1. データ構造 & LocalStorage 永続化
+    // 1. Firebase クラウド同期設定 & 定数・データ構造
     // =========================================================================
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDGTnCaE2HO3A4zC4OJEZUBagpJJw5tdGo",
+      authDomain: "studynote-409fe.firebaseapp.com",
+      projectId: "studynote-409fe",
+      storageBucket: "studynote-409fe.firebasestorage.app",
+      messagingSenderId: "181973873330",
+      appId: "1:181973873330:web:455b6b00c58edc5b1b0fab",
+      measurementId: "G-Z37TEC7ERN"
+    };
+
     const STORAGE_KEY = 'studynote_ai_pwa_v1';
     const API_KEY_STORAGE = 'studynote_ai_apikey_v1';
+    const MODEL_ID_STORAGE = 'studynote_ai_model_id_v1';
+    const MODEL_LIST_STORAGE = 'studynote_ai_model_list_v1';
+    const SYNC_ID_STORAGE = 'studynote_ai_sync_id_v1';
+    const DEVICE_ID_STORAGE = 'studynote_ai_device_id_v1';
+    const DEFAULT_MODEL_ID = 'gemini-2.5-pro';
     const KOREAN_BOOK_DESC = '『ゼロからしっかり学べる！韓国語「文法」トレーニング』（基礎トレーニング7個＋文法トレーニング40個＋単語集）を1週間で基礎＋応用まで理解する集中プラン。ハングルの読み方は習得済み。';
+
+    let db = null;
+    let syncUnsubscribe = null;
+    let pushSyncTimer = null;
+    let lastCloudTimestamp = 0;
+
+    function getDeviceId() {
+      let id = localStorage.getItem(DEVICE_ID_STORAGE);
+      if (!id) {
+        id = 'dev-' + Math.random().toString(36).slice(2, 10) + '-' + Date.now();
+        localStorage.setItem(DEVICE_ID_STORAGE, id);
+      }
+      return id;
+    }
+    const MY_DEVICE_ID = getDeviceId();
+
+    function initFirebase() {
+      try {
+        if (window.firebase && !firebase.apps.length) {
+          firebase.initializeApp(FIREBASE_CONFIG);
+        }
+        if (window.firebase) {
+          db = firebase.firestore();
+        }
+      } catch (e) {
+        console.error('Firebase init error:', e);
+      }
+    }
 
     const DEFAULT_DATA = {
       activeSubjectId: 'sub-korean',
+      updatedAt: 0,
       subjects: [
         {
           id: 'sub-korean',
@@ -957,10 +1046,10 @@
 
     let appData = null;
     let uiState = {
-      currentView: 'practice', // 'practice' | 'review' | 'history' | 'qa'
+      currentView: 'practice',
       activeSessionId: null,
       currentQuestionIndex: 0,
-      inputMode: 'handwriting', // 'handwriting' | 'text'
+      inputMode: 'handwriting',
       editingSubjectId: null,
       editingSessionId: null
     };
@@ -972,30 +1061,19 @@
       color: '#222222',
       size: 4.2,
       isEraser: false,
-      guideMode: 'grid' // 'grid' | 'lined' | 'blank'
+      guideMode: 'grid'
     };
 
-    function loadAppData() {
+    function normalizeAppData(data) {
       let migrated = false;
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          appData = JSON.parse(raw);
-          if (!appData.subjects || appData.subjects.length === 0) {
-            appData = structuredClone(DEFAULT_DATA);
-            migrated = true;
-          }
-        } else {
-          appData = structuredClone(DEFAULT_DATA);
-          migrated = true;
-        }
-      } catch (e) {
-        appData = structuredClone(DEFAULT_DATA);
+      if (!data || !Array.isArray(data.subjects) || data.subjects.length === 0) {
+        return { data: structuredClone(DEFAULT_DATA), migrated: true };
+      }
+      if (typeof data.updatedAt !== 'number') {
+        data.updatedAt = Date.now();
         migrated = true;
       }
-
-      // 既存データの互換補完 & 韓国語テキスト構成（全48課 → 基礎7個＋文法40個＋単語集）の自動修正
-      appData.subjects.forEach(sub => {
+      data.subjects.forEach(sub => {
         if (!Array.isArray(sub.history)) sub.history = [];
         if (!Array.isArray(sub.sessions)) sub.sessions = [];
         if (!Array.isArray(sub.qaHistory)) sub.qaHistory = [];
@@ -1012,22 +1090,397 @@
           });
         });
       });
+      return { data, migrated };
+    }
 
-      if (migrated) saveAppData();
-
+    function loadAppData() {
+      let parsed = null;
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) parsed = JSON.parse(raw);
+      } catch (e) {
+        parsed = null;
+      }
+      const res = normalizeAppData(parsed);
+      appData = res.data;
+      if (res.migrated) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      }
       const sub = getActiveSubject();
       uiState.activeSessionId = sub.sessions.length > 0 ? sub.sessions[0].id : null;
     }
 
-    function saveAppData() {
+    function saveAppData(skipCloud = false) {
       try {
+        if (!skipCloud) {
+          appData.updatedAt = Date.now();
+        }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
         const el = document.getElementById('save-indicator');
         el.style.opacity = '1';
         clearTimeout(window._saveTimer);
         window._saveTimer = setTimeout(() => { el.style.opacity = '0'; }, 1200);
+
+        if (!skipCloud && getSyncId()) {
+          scheduleCloudPush();
+        }
       } catch (e) {
         console.error('Save failed:', e);
+      }
+    }
+
+    // =========================================================================
+    // 1.2. Firebase Firestore リアルタイム同期ロジック
+    // =========================================================================
+    function getSyncId() {
+      return (localStorage.getItem(SYNC_ID_STORAGE) || '').trim();
+    }
+
+    function sanitizeSyncId(raw) {
+      return raw.trim().replace(/[\/.#$\[\]]/g, '_');
+    }
+
+    function setSyncBadge(state, label) {
+      const badge = document.getElementById('sync-status-badge');
+      const dot = document.getElementById('sync-dot');
+      const settingsState = document.getElementById('settings-sync-state');
+      const syncId = getSyncId();
+
+      if (!syncId) {
+        badge.classList.add('hidden');
+        dot.classList.add('hidden');
+        if (settingsState) settingsState.textContent = '未接続';
+        return;
+      }
+
+      badge.classList.remove('hidden');
+      dot.classList.remove('hidden');
+      badge.textContent = label;
+      if (settingsState) settingsState.textContent = `${label}（ID: ${syncId}）`;
+
+      if (state === 'ok') {
+        badge.className = 'cursor-pointer px-2 py-0.5 rounded text-[11px] font-medium bg-notion-blueBg text-notion-blueText hover:opacity-85 transition-opacity';
+      } else if (state === 'syncing') {
+        badge.className = 'cursor-pointer px-2 py-0.5 rounded text-[11px] font-medium bg-notion-callout text-notion-sub transition-colors';
+      } else {
+        badge.className = 'cursor-pointer px-2 py-0.5 rounded text-[11px] font-medium bg-notion-redBg text-notion-redText hover:opacity-85 transition-opacity';
+      }
+    }
+
+    function scheduleCloudPush() {
+      const syncId = getSyncId();
+      if (!db || !syncId) return;
+      setSyncBadge('syncing', '🔄 同期中...');
+      clearTimeout(pushSyncTimer);
+      pushSyncTimer = setTimeout(() => {
+        pushAppDataToCloud(syncId);
+      }, 700);
+    }
+
+    async function pushAppDataToCloud(syncId) {
+      if (!db || !syncId) return;
+      try {
+        const ts = appData.updatedAt || Date.now();
+        lastCloudTimestamp = ts;
+        await db.collection('studynote_sync').doc(syncId).set({
+          appDataJson: JSON.stringify(appData),
+          updatedAt: ts,
+          deviceId: MY_DEVICE_ID
+        });
+        setSyncBadge('ok', '☁️ 同期済み');
+      } catch (err) {
+        console.error('Cloud push failed:', err);
+        setSyncBadge('err', '⚠️ 同期エラー');
+      }
+    }
+
+    function startCloudListener(syncId) {
+      stopCloudListener();
+      if (!db || !syncId) return;
+      setSyncBadge('syncing', '🔄 接続中...');
+
+      syncUnsubscribe = db.collection('studynote_sync').doc(syncId).onSnapshot((doc) => {
+        if (!doc.exists) {
+          pushAppDataToCloud(syncId);
+          return;
+        }
+        const remote = doc.data();
+        setSyncBadge('ok', '☁️ 同期済み');
+
+        if (!remote || !remote.appDataJson) return;
+        if (remote.deviceId === MY_DEVICE_ID) return;
+
+        const remoteTs = remote.updatedAt || 0;
+        const localTs = appData.updatedAt || 0;
+        if (remoteTs > localTs && remoteTs > lastCloudTimestamp) {
+          try {
+            const parsed = JSON.parse(remote.appDataJson);
+            const res = normalizeAppData(parsed);
+            appData = res.data;
+            lastCloudTimestamp = remoteTs;
+            saveAppData(true);
+
+            const sub = getActiveSubject();
+            appData.activeSubjectId = sub.id;
+            if (!sub.sessions.find(s => s.id === uiState.activeSessionId)) {
+              uiState.activeSessionId = sub.sessions[0]?.id || null;
+              uiState.currentQuestionIndex = 0;
+            }
+            renderAll();
+            showToast('☁️ 他端末の変更を自動同期しました');
+          } catch (e) {
+            console.error('Failed to apply remote data:', e);
+          }
+        }
+      }, (err) => {
+        console.error('Snapshot listener error:', err);
+        setSyncBadge('err', '⚠️ 同期エラー');
+      });
+    }
+
+    function stopCloudListener() {
+      if (syncUnsubscribe) {
+        syncUnsubscribe();
+        syncUnsubscribe = null;
+      }
+    }
+
+    async function connectCloudSync() {
+      const input = document.getElementById('settings-sync-id');
+      const syncId = sanitizeSyncId(input.value);
+      if (!syncId) {
+        showToast('同期ID（合言葉）を入力してください');
+        return;
+      }
+      if (!db) {
+        showToast('Firebaseの初期化に失敗しました。通信環境をご確認ください');
+        return;
+      }
+
+      input.value = syncId;
+      setSyncBadge('syncing', '🔄 確認中...');
+
+      try {
+        const docRef = db.collection('studynote_sync').doc(syncId);
+        const snap = await docRef.get();
+
+        localStorage.setItem(SYNC_ID_STORAGE, syncId);
+        updateSyncSettingsUI();
+
+        if (snap.exists && snap.data()?.appDataJson) {
+          const takeCloud = confirm(
+            `同期ID「${syncId}」の既存データが見つかりました。\n\n` +
+            `[OK] クラウドの最新データを取り込む（2台目・3台目はこちら）\n` +
+            `[キャンセル] この端末のデータでクラウドを上書きする`
+          );
+          if (takeCloud) {
+            const parsed = JSON.parse(snap.data().appDataJson);
+            const res = normalizeAppData(parsed);
+            appData = res.data;
+            lastCloudTimestamp = snap.data().updatedAt || Date.now();
+            saveAppData(true);
+            const sub = getActiveSubject();
+            uiState.activeSessionId = sub.sessions[0]?.id || null;
+            uiState.currentQuestionIndex = 0;
+            renderAll();
+            startCloudListener(syncId);
+            showToast('☁️ クラウドのデータを取り込みました！');
+            return;
+          }
+        }
+
+        await pushAppDataToCloud(syncId);
+        startCloudListener(syncId);
+        showToast(`☁️ 同期ID「${syncId}」で接続しました！`);
+      } catch (err) {
+        console.error(err);
+        setSyncBadge('err', '⚠️ 接続失敗');
+        showToast('接続に失敗しました。Firestoreのルール設定・通信環境をご確認ください');
+      }
+    }
+
+    function disconnectCloudSync() {
+      stopCloudListener();
+      localStorage.removeItem(SYNC_ID_STORAGE);
+      updateSyncSettingsUI();
+      setSyncBadge('', '');
+      showToast('クラウド同期を解除しました');
+    }
+
+    async function forcePushToCloud() {
+      const syncId = getSyncId();
+      if (!syncId) return;
+      appData.updatedAt = Date.now();
+      saveAppData(true);
+      await pushAppDataToCloud(syncId);
+      showToast('⬆️ この端末のデータをクラウドへ送信しました');
+    }
+
+    async function forcePullFromCloud() {
+      const syncId = getSyncId();
+      if (!db || !syncId) return;
+      try {
+        const snap = await db.collection('studynote_sync').doc(syncId).get();
+        if (!snap.exists || !snap.data()?.appDataJson) {
+          showToast('クラウドにまだデータがありません');
+          return;
+        }
+        const parsed = JSON.parse(snap.data().appDataJson);
+        const res = normalizeAppData(parsed);
+        appData = res.data;
+        lastCloudTimestamp = snap.data().updatedAt || Date.now();
+        saveAppData(true);
+        const sub = getActiveSubject();
+        uiState.activeSessionId = sub.sessions[0]?.id || null;
+        uiState.currentQuestionIndex = 0;
+        renderAll();
+        showToast('⬇️ クラウドから最新データを取得しました');
+      } catch (err) {
+        console.error(err);
+        showToast('取得に失敗しました');
+      }
+    }
+
+    function updateSyncSettingsUI() {
+      const syncId = getSyncId();
+      const input = document.getElementById('settings-sync-id');
+      const disBtn = document.getElementById('btn-disconnect-sync');
+      const actions = document.getElementById('sync-manual-actions');
+      if (input) input.value = syncId;
+      if (disBtn) disBtn.classList.toggle('hidden', !syncId);
+      if (actions) actions.classList.toggle('hidden', !syncId);
+    }
+
+    // =========================================================================
+    // 1.3. AIモデル選択（Flash系除外・APIから自動取得＆手入力対応）
+    // =========================================================================
+    const FALLBACK_NON_FLASH_MODELS = [
+      { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' }
+    ];
+
+    function getSelectedModelId() {
+      return (localStorage.getItem(MODEL_ID_STORAGE) || DEFAULT_MODEL_ID).trim();
+    }
+
+    function getCachedModelList() {
+      try {
+        const raw = localStorage.getItem(MODEL_LIST_STORAGE);
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr) && arr.length > 0) return arr;
+        }
+      } catch (e) {}
+      return FALLBACK_NON_FLASH_MODELS;
+    }
+
+    function renderModelSettingsUI() {
+      const currentId = getSelectedModelId();
+      const list = getCachedModelList();
+      const sel = document.getElementById('settings-model-select');
+      const inp = document.getElementById('settings-model-input');
+      const lbl = document.getElementById('settings-current-model-label');
+      if (!sel || !inp || !lbl) return;
+
+      sel.innerHTML = '';
+      let found = false;
+      list.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id;
+        if (m.id === currentId) {
+          opt.selected = true;
+          found = true;
+        }
+        sel.appendChild(opt);
+      });
+
+      if (!found && currentId) {
+        const customOpt = document.createElement('option');
+        customOpt.value = currentId;
+        customOpt.textContent = `カスタム指定 (${currentId})`;
+        customOpt.selected = true;
+        sel.prepend(customOpt);
+      }
+
+      inp.value = currentId;
+      lbl.textContent = `現在のモデル: ${currentId}`;
+    }
+
+    function onModelSelectChange() {
+      const sel = document.getElementById('settings-model-select');
+      const inp = document.getElementById('settings-model-input');
+      if (sel && inp) {
+        inp.value = sel.value;
+      }
+    }
+
+    function saveModelSelection() {
+      const inp = document.getElementById('settings-model-input');
+      let id = (inp?.value || '').trim().replace(/^models\//, '');
+      if (!id) {
+        showToast('モデルIDを入力してください');
+        return;
+      }
+      localStorage.setItem(MODEL_ID_STORAGE, id);
+      renderModelSettingsUI();
+      showToast(`🧠 モデルを「${id}」に設定しました`);
+    }
+
+    async function fetchAvailableModels() {
+      const key = getSavedApiKey();
+      if (!key) {
+        showToast('先にGemini APIキーを入力して「保存」してください');
+        return;
+      }
+      const btn = document.getElementById('btn-fetch-models');
+      const origText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '取得中...';
+
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const models = (data.models || [])
+          .filter(m => {
+            const methods = m.supportedGenerationMethods || [];
+            if (!methods.includes('generateContent')) return false;
+            const id = (m.name || '').replace(/^models\//, '').toLowerCase();
+            const disp = (m.displayName || '').toLowerCase();
+            // Flash系・埋め込み系・音声/画像専用系を除外し、上位テキスト＆マルチモーダルモデルのみ抽出
+            if (id.includes('flash') || disp.includes('flash')) return false;
+            if (id.includes('embedding') || id.includes('aqa') || id.includes('imagen') || id.includes('veo') || id.includes('tts') || id.includes('robotics')) return false;
+            if (!id.includes('gemini')) return false;
+            return true;
+          })
+          .map(m => ({
+            id: (m.name || '').replace(/^models\//, ''),
+            name: m.displayName || (m.name || '').replace(/^models\//, '')
+          }))
+          // 新しい世代・上位モデルが上に来るよう降順ソート
+          .sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
+
+        if (models.length === 0) {
+          showToast('Flash系以外の利用可能なモデルが見つかりませんでした');
+          return;
+        }
+
+        localStorage.setItem(MODEL_LIST_STORAGE, JSON.stringify(models));
+
+        // 現在選択中のモデルが一覧に無ければ、最上位の最新モデルへ自動選択
+        const currentId = getSelectedModelId();
+        if (!models.some(m => m.id === currentId)) {
+          localStorage.setItem(MODEL_ID_STORAGE, models[0].id);
+        }
+
+        renderModelSettingsUI();
+        showToast(`✨ ${models.length}件の上位モデルを取得しました`);
+      } catch (err) {
+        console.error(err);
+        showToast('モデル一覧の取得に失敗しました。APIキーと通信環境を確認してください');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origText;
       }
     }
 
@@ -1164,7 +1617,6 @@
         <span class="text-notion-text font-medium truncate">${escapeHtml(sub.emoji)} ${escapeHtml(sub.title)}</span>
       `;
 
-      // 復習バッジ更新
       const weakCount = getWeakQuestions(sub).length;
       const badge = document.getElementById('review-badge');
       badge.textContent = weakCount;
@@ -1172,7 +1624,6 @@
         ? 'px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-notion-yellowBg text-notion-yellowText'
         : 'px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-notion-callout text-notion-sub';
 
-      // タブのアクティブ状態
       ['practice', 'review', 'history', 'qa'].forEach(v => {
         const el = document.getElementById(`view-tab-${v}`);
         if (v === uiState.currentView) {
@@ -1209,7 +1660,6 @@
       const correctCnt = sess.questions.filter(q => q.status === 'correct').length;
       document.getElementById('session-progress-text').textContent = `クリア: ${correctCnt} / ${sess.questions.length}問`;
 
-      // ピルリスト
       const pillsEl = document.getElementById('question-pills');
       pillsEl.innerHTML = '';
       sess.questions.forEach((q, idx) => {
@@ -1226,7 +1676,6 @@
         pillsEl.appendChild(pill);
       });
 
-      // 問題詳細
       const q = sess.questions[uiState.currentQuestionIndex];
       document.getElementById('q-number').textContent = `Q${uiState.currentQuestionIndex + 1} / ${sess.questions.length}`;
       document.getElementById('q-topic-tag').textContent = q.topicTag || '演習';
@@ -1447,7 +1896,6 @@
       document.getElementById('modal-session-list').classList.remove('hidden');
     }
 
-    // 科目編集・削除モーダル（0.5秒長押し）
     function openEditSubjectModal(subId) {
       const sub = appData.subjects.find(s => s.id === subId);
       if (!sub) return;
@@ -1494,7 +1942,6 @@
       showToast('科目ノートを削除しました');
     }
 
-    // 問題セット編集・削除モーダル（0.5秒長押し）
     function openEditSessionModal(sessId) {
       const sub = getActiveSubject();
       const sess = sub.sessions.find(s => s.id === sessId);
@@ -1605,7 +2052,6 @@
       }
     }
 
-    // ログ＆メモ＆質問履歴操作
     function addManualHistoryPrompt() {
       const form = document.getElementById('manual-history-form');
       form.classList.remove('hidden');
@@ -1659,7 +2105,6 @@
       showToast('質問履歴をクリアしました');
     }
 
-    // 科目追加・削除
     function openAddSubjectModal() {
       document.getElementById('new-sub-emoji').value = '📘';
       document.getElementById('new-sub-title').value = '';
@@ -1711,7 +2156,6 @@
       showToast('科目を削除しました');
     }
 
-    // モーダル共通
     function openGeneratorModal() {
       document.getElementById('gen-progress').value = '';
       document.getElementById('gen-reference').value = '';
@@ -1722,6 +2166,8 @@
     function openSettingsModal() {
       document.getElementById('settings-api-key').value = localStorage.getItem(API_KEY_STORAGE) || '';
       document.getElementById('delete-sub-confirm').classList.add('hidden');
+      updateSyncSettingsUI();
+      renderModelSettingsUI();
       document.getElementById('modal-settings').classList.remove('hidden');
     }
 
@@ -1749,10 +2195,9 @@
       clearTimeout(window._toastTimer);
       window._toastTimer = setTimeout(() => {
         t.classList.add('translate-y-16', 'opacity-0');
-      }, 2500);
+      }, 2800);
     }
 
-    // 音声読み上げ
     function speakAnswer() {
       const q = getCurrentQuestion();
       if (!q || !('speechSynthesis' in window)) return;
@@ -1979,40 +2424,100 @@
     }
 
     // =========================================================================
-    // 5. Gemini API 連携（問題作成・採点・質問・AI自動メモ整理）
+    // 5. Gemini API 連携（選択モデル動的参照 + タイムアウト＆エラー制御）
     // =========================================================================
-    function getGeminiEndpoint() {
-      const customKey = localStorage.getItem(API_KEY_STORAGE) || "";
-      return `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${customKey}`;
+    function getSavedApiKey() {
+      return (localStorage.getItem(API_KEY_STORAGE) || '').trim();
     }
 
-    async function fetchGeminiWithRetry(payload, maxRetries = 4) {
+    function getGeminiEndpoint() {
+      const customKey = getSavedApiKey();
+      const modelId = getSelectedModelId();
+      return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(customKey)}`;
+    }
+
+    async function fetchGeminiWithGuard(payload, { maxRetries = 2, timeoutMs = 45000 } = {}) {
+      const key = getSavedApiKey();
+      if (!key) {
+        throw new Error('NO_API_KEY');
+      }
+
       let delay = 1000;
       const url = getGeminiEndpoint();
-      for (let i = 0; i < maxRetries; i++) {
+
+      for (let i = 0; i <= maxRetries; i++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
         try {
           const res = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
+            body: JSON.stringify(payload),
+            signal: controller.signal
           });
+          clearTimeout(timer);
+
           if (res.ok) return await res.json();
-          if (res.status === 429 || res.status >= 500) {
+
+          if (res.status === 404) {
+            throw new Error('MODEL_NOT_FOUND');
+          }
+          if (res.status === 400 || res.status === 401 || res.status === 403) {
+            throw new Error(`INVALID_KEY_${res.status}`);
+          }
+          if (res.status === 429 && i === maxRetries) {
+            throw new Error('RATE_LIMIT');
+          }
+          if ((res.status === 429 || res.status >= 500) && i < maxRetries) {
             await new Promise(r => setTimeout(r, delay));
             delay *= 2;
             continue;
           }
-          throw new Error(`API Error ${res.status}`);
+          throw new Error(`API_ERROR_${res.status}`);
         } catch (err) {
-          if (i === maxRetries - 1) throw err;
+          clearTimeout(timer);
+          if (
+            err.message === 'NO_API_KEY' ||
+            err.message === 'MODEL_NOT_FOUND' ||
+            err.message === 'RATE_LIMIT' ||
+            (err.message && err.message.startsWith('INVALID_KEY'))
+          ) {
+            throw err;
+          }
+          if (i === maxRetries) throw err;
           await new Promise(r => setTimeout(r, delay));
           delay *= 2;
         }
       }
-      throw new Error('Max retries exceeded');
+      throw new Error('TIMEOUT_OR_RETRY_EXCEEDED');
     }
 
-    // --- AI自動メモ整理（つまずき・質問内容を重複なく自動でまとめる） ---
+    function handleGeminiError(err, fallbackMsg) {
+      console.error(err);
+      if (err.message === 'NO_API_KEY') {
+        showToast('⚙️ 設定からGemini APIキーを入力してください');
+      } else if (err.message === 'MODEL_NOT_FOUND') {
+        showToast('選択中のモデルが見つかりません。「⚙️ 設定」でモデル一覧を取得してください');
+      } else if (err.message === 'RATE_LIMIT') {
+        showToast('APIの利用回数制限に達しました。少し待つか別モデルをお試しください');
+      } else if (err.message && err.message.startsWith('INVALID_KEY')) {
+        showToast('APIキーが無効です。「⚙️ 設定」を確認してください');
+      } else if (err.name === 'AbortError') {
+        showToast('応答がタイムアウトしました。もう一度お試しください');
+      } else {
+        showToast(fallbackMsg);
+      }
+    }
+
+    // --- AI自動メモ整理（メイン応答の邪魔をしないよう少し遅らせて実行） ---
+    let memoUpdateQueueTimer = null;
+    function scheduleAutoMemoUpdate(sub, newLearningNote) {
+      clearTimeout(memoUpdateQueueTimer);
+      memoUpdateQueueTimer = setTimeout(() => {
+        autoUpdateSubjectMemo(sub, newLearningNote);
+      }, 1500);
+    }
+
     async function autoUpdateSubjectMemo(sub, newLearningNote) {
       const statusEl = document.getElementById('memo-auto-status');
       if (statusEl) statusEl.classList.remove('hidden');
@@ -2037,7 +2542,7 @@ ${newLearningNote}
           contents: [{ role: 'user', parts: [{ text: prompt }] }]
         };
 
-        const result = await fetchGeminiWithRetry(payload);
+        const result = await fetchGeminiWithGuard(payload, { maxRetries: 1, timeoutMs: 35000 });
         const updatedMemo = result?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
         if (updatedMemo) {
           sub.memo = updatedMemo;
@@ -2048,7 +2553,7 @@ ${newLearningNote}
           showToast('📝 AIがメモを自動更新しました');
         }
       } catch (err) {
-        console.error('Auto memo update failed:', err);
+        console.warn('Auto memo update skipped:', err.message);
       } finally {
         if (statusEl) statusEl.classList.add('hidden');
       }
@@ -2070,12 +2575,12 @@ ${newLearningNote}
       const btn = document.getElementById('btn-run-generate');
       const origHtml = btn.innerHTML;
       btn.disabled = true;
-      btn.innerHTML = `<span class="spinner spinner-white"></span><span>AIが問題を作成中...</span>`;
+      btn.innerHTML = `<span class="spinner spinner-white"></span><span>作成中...</span>`;
 
       try {
-        const pastHistory = (sub.history || []).slice(0, 8).map(h => `- ${h.text}`).join('\n') || 'なし';
-        const weakNotes = sub.memo ? sub.memo.slice(0, 600) : 'なし';
-        const recentQA = (sub.qaHistory || []).slice(0, 6).map(item => `- 質問: ${item.question}`).join('\n') || 'なし';
+        const pastHistory = (sub.history || []).slice(0, 6).map(h => `- ${h.text}`).join('\n') || 'なし';
+        const weakNotes = sub.memo ? sub.memo.slice(0, 500) : 'なし';
+        const recentQA = (sub.qaHistory || []).slice(0, 5).map(item => `- 質問: ${item.question}`).join('\n') || 'なし';
 
         const prompt = `あなたは優秀なパーソナル学習コーチです。以下の学習者の状況に合わせて、手書きまたは短文で解答しやすい演習問題を正確に${count}問作成してください。
 
@@ -2105,11 +2610,11 @@ ${recentQA}
               items: {
                 type: 'OBJECT',
                 properties: {
-                  topicTag: { type: 'STRING', description: '短いトピック名（例：助詞、復習ミックス）' },
-                  question: { type: 'STRING', description: '問題文' },
-                  hint: { type: 'STRING', description: '解答のヒント' },
-                  modelAnswer: { type: 'STRING', description: '模範解答' },
-                  explanation: { type: 'STRING', description: '簡潔で分かりやすい解説' }
+                  topicTag: { type: 'STRING' },
+                  question: { type: 'STRING' },
+                  hint: { type: 'STRING' },
+                  modelAnswer: { type: 'STRING' },
+                  explanation: { type: 'STRING' }
                 },
                 required: ['topicTag', 'question', 'hint', 'modelAnswer', 'explanation']
               }
@@ -2117,7 +2622,7 @@ ${recentQA}
           }
         };
 
-        const result = await fetchGeminiWithRetry(payload);
+        const result = await fetchGeminiWithGuard(payload, { maxRetries: 2, timeoutMs: 45000 });
         const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (!text) throw new Error('Empty AI response');
 
@@ -2152,8 +2657,7 @@ ${recentQA}
         renderAll();
         showToast(`✨ ${generated.length}問の新しい問題セットを作成しました！`);
       } catch (err) {
-        console.error(err);
-        showToast('問題の生成に失敗しました。APIキーや通信環境をご確認ください。');
+        handleGeminiError(err, '問題の生成に失敗しました。モデル設定やAPIキーをご確認ください。');
       } finally {
         btn.disabled = false;
         btn.innerHTML = origHtml;
@@ -2180,7 +2684,7 @@ ${recentQA}
       const btn = document.getElementById('btn-ai-grade');
       const origHtml = btn.innerHTML;
       btn.disabled = true;
-      btn.innerHTML = `<span class="spinner spinner-white"></span><span>AIが採点中...</span>`;
+      btn.innerHTML = `<span class="spinner spinner-white"></span><span>採点中...</span>`;
 
       try {
         const sub = getActiveSubject();
@@ -2234,7 +2738,7 @@ feedbackは簡潔かつ具体的に（2〜3文）日本語で書いてくださ�
           }
         };
 
-        const result = await fetchGeminiWithRetry(payload);
+        const result = await fetchGeminiWithGuard(payload, { maxRetries: 2, timeoutMs: 45000 });
         const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (!text) throw new Error('Empty grading response');
 
@@ -2243,16 +2747,14 @@ feedbackは簡潔かつ具体的に（2〜3文）日本語で書いてくださ�
         renderAIFeedback(parsed, q);
         setQuestionStatus(parsed.status);
 
-        // 惜しい・不正解だった場合は裏側でAIがメモを自動整理
         if (parsed.status === 'partial' || parsed.status === 'incorrect') {
-          autoUpdateSubjectMemo(
+          scheduleAutoMemoUpdate(
             sub,
             `演習でつまずいた問題: ${q.question}\n模範解答: ${q.modelAnswer}\n学習者の解答: ${parsed.recognizedText}\n講評: ${parsed.feedback}`
           );
         }
       } catch (err) {
-        console.error(err);
-        showToast('AI採点に失敗しました。「模範解答・解説を見る」で自己採点もできます。');
+        handleGeminiError(err, 'AI採点に失敗しました。「模範解答・解説を見る」で自己採点もできます。');
       } finally {
         btn.disabled = false;
         btn.innerHTML = origHtml;
@@ -2297,7 +2799,7 @@ ${userQuestion}
           contents: [{ role: 'user', parts: [{ text: prompt }] }]
         };
 
-        const result = await fetchGeminiWithRetry(payload);
+        const result = await fetchGeminiWithGuard(payload, { maxRetries: 2, timeoutMs: 45000 });
         const answer = result?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
         if (!answer) throw new Error('Empty answer');
 
@@ -2308,7 +2810,6 @@ ${userQuestion}
           answer
         });
 
-        // 科目全体の質問履歴にも保存（次回の復習ミックス出題＆質問Q．タブ連携）
         sub.qaHistory.unshift({
           id: 'qa-' + Date.now(),
           date: new Date().toLocaleDateString('ja-JP'),
@@ -2321,11 +2822,9 @@ ${userQuestion}
         saveAppData();
         renderQuestionQAList(q);
 
-        // AIがメモも自動で整理
-        autoUpdateSubjectMemo(sub, `問題についての質問: ${userQuestion}\n回答の要点: ${answer}`);
+        scheduleAutoMemoUpdate(sub, `問題についての質問: ${userQuestion}\n回答の要点: ${answer}`);
       } catch (err) {
-        console.error(err);
-        showToast('回答の取得に失敗しました。APIキーや通信環境をご確認ください。');
+        handleGeminiError(err, '回答の取得に失敗しました。モデル設定やAPIキーをご確認ください。');
       } finally {
         btn.disabled = false;
         btn.textContent = origText;
@@ -2348,8 +2847,8 @@ ${userQuestion}
       btn.innerHTML = `<span class="spinner spinner-white"></span><span>回答中...</span>`;
 
       try {
-        const pastHistory = (sub.history || []).slice(0, 6).map(h => `- ${h.text}`).join('\n') || 'なし';
-        const recentQA = (sub.qaHistory || []).slice(0, 4).map(item => `Q: ${item.question}\nA: ${item.answer}`).join('\n---\n') || 'なし';
+        const pastHistory = (sub.history || []).slice(0, 5).map(h => `- ${h.text}`).join('\n') || 'なし';
+        const recentQA = (sub.qaHistory || []).slice(0, 3).map(item => `Q: ${item.question}\nA: ${item.answer}`).join('\n---\n') || 'なし';
 
         const prompt = `あなたは「${sub.title}」の優秀で親しみやすいパーソナルコーチです。学習者の質問に、現在の進捗と教材構成を踏まえて分かりやすく日本語で答えてください。
 
@@ -2371,7 +2870,7 @@ ${userQuestion}
           contents: [{ role: 'user', parts: [{ text: prompt }] }]
         };
 
-        const result = await fetchGeminiWithRetry(payload);
+        const result = await fetchGeminiWithGuard(payload, { maxRetries: 2, timeoutMs: 45000 });
         const answer = result?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
         if (!answer) throw new Error('Empty answer');
 
@@ -2387,11 +2886,9 @@ ${userQuestion}
         saveAppData();
         renderQAView();
 
-        // AIがメモも自動で整理
-        autoUpdateSubjectMemo(sub, `質問: ${userQuestion}\n回答の要点: ${answer}`);
+        scheduleAutoMemoUpdate(sub, `質問: ${userQuestion}\n回答の要点: ${answer}`);
       } catch (err) {
-        console.error(err);
-        showToast('回答の取得に失敗しました。APIキーや通信環境をご確認ください。');
+        handleGeminiError(err, '回答の取得に失敗しました。モデル設定やAPIキーをご確認ください。');
       } finally {
         btn.disabled = false;
         btn.innerHTML = origHtml;
@@ -2547,9 +3044,9 @@ ${userQuestion}
     });
 
     window.addEventListener('DOMContentLoaded', () => {
+      initFirebase();
       loadAppData();
 
-      // 問題セット選択バーにタップ（一覧）／0.5秒長押し（編集・削除）を付与
       const pickerBtn = document.getElementById('session-picker-btn');
       attachLongPress(pickerBtn, {
         onTap: () => openSessionListModal(),
@@ -2563,6 +3060,11 @@ ${userQuestion}
       renderAll();
       updateToolButtons();
       requestAnimationFrame(resizeCanvas);
+
+      const savedSyncId = getSyncId();
+      if (savedSyncId) {
+        startCloudListener(savedSyncId);
+      }
     });
 
     (function initMonochromeEmoji() {
